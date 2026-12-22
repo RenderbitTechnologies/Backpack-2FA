@@ -2,7 +2,6 @@
 
 namespace Renderbit\Backpack2fa\Tests;
 
-use Backpack\CRUD\app\Http\Requests\AccountInfoRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -81,10 +80,6 @@ class AccountPasswordTest extends TestCase
     #[DataProvider('forms')]
     public function test_wrong_passwords_lock_the_form(string $submit, string $field)
     {
-        if ($submit === 'changeEmail' && !method_exists(AccountInfoRequest::class, 'withValidator')) {
-            $this->markTestSkipped('This version of Backpack changes the email without a password.');
-        }
-
         for ($i = 0; $i < 5; $i++) {
             $this->$submit('wrong')->assertSessionHasErrors([$field => trans('backpack::base.old_password_incorrect')]);
         }
