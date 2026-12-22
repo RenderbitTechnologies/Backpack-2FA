@@ -62,7 +62,8 @@ php artisan optimize:clear
 | Route | HTTP Method | Description |
 |-------|------------|-------------|
 | `/admin/two-factor` | GET | 2FA dashboard: view status, enable/disable 2FA |
-| `/admin/setup-two-factor` | GET | Setup 2FA QR code for the user |
+| `/admin/setup-two-factor` | GET | Page with a button that starts the 2FA setup |
+| `/admin/setup-two-factor` | POST | Start the 2FA setup and show the QR code |
 | `/admin/two-factor/enable` | POST | Enable 2FA for the logged-in user |
 | `/admin/two-factor/disable` | POST | Disable 2FA for the logged-in user |
 | `/admin/two-factor/recovery-codes` | POST | Regenerate recovery codes |
@@ -72,13 +73,20 @@ php artisan optimize:clear
 | `/admin/two-factor-challenge` | POST | Submit Fortify 2FA login challenge form |
 | `/two-factor-challenge` | POST | Same as above. The challenge view posts here |
 
-All `/admin` routes use the backpack guard and Backpack admin middleware automatically.
+All `/admin` routes use the guard set in `backpack.base.guard` and Backpack admin middleware automatically.
 
 The package turns off all of Fortify's own routes (`/login`, `/user/two-factor-authentication` and so on), because they accept a session that has only passed the password check. If your app used one of them, define it in your app behind the `twofactor` middleware.
 
 After five wrong codes, a user cannot try again for up to 15 minutes. An accepted code clears the count. To change this, set `max_attempts` and `lock_minutes` in `config/backpack-2fa.php`. To add a limit of your own, define a `two-factor` rate limiter.
 
 The count is kept in the default cache store. If your app runs on more than one server, use a store that they share, such as Redis.
+
+## Upgrading to 1.4
+
+- `GET /admin/setup-two-factor` no longer starts the setup. It shows a page with a button that sends a POST. Links and redirects to `route('two-factor.setup')` still work, with one more click for the user. If your own middleware sends users there, let the POST to the same URL (`two-factor.setup.store`) through as well.
+- Users with 2FA enter a code once more after the upgrade.
+- The session key `auth.two_factor_verified` now holds the user and a hash of their secret, not `true`. If your app sets it, call `Renderbit\Backpack2fa\TwoFactorVerification::store($request, $user)` instead.
+- Fortify now uses the guard in `backpack.base.guard`. Before, it always used `backpack`.
 
 ## Upgrading to 1.3
 
