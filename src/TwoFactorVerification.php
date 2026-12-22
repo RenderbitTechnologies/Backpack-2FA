@@ -19,11 +19,6 @@ class TwoFactorVerification
         return $request->session()->get(self::KEY) === self::mark($user);
     }
 
-    public static function forget(Request $request): void
-    {
-        $request->session()->forget(self::KEY);
-    }
-
     private static function mark($user): array
     {
         return [

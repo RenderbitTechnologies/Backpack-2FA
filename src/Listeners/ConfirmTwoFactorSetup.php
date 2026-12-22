@@ -7,7 +7,8 @@ use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 class ConfirmTwoFactorSetup
 {
     /**
-     * An accepted code proves that 2FA is in use, so it can no longer be cancelled.
+     * Accounts set up before 1.5 may have no confirmation date. An accepted
+     * code proves that their 2FA is in use.
      */
     public function handle(ValidTwoFactorAuthenticationCodeProvided $event): void
     {

@@ -6,58 +6,8 @@
     <div class="page page-center">
         <div class="container container-normal py-4">
             <div class="row align-items-center g-4">
-                <div @class(["col-lg", "d-none d-lg-block" => ! $qrCode])>
-                    @if($qrCode)
-                        <div class="card card-md">
-                            <div class="pt-0">
-                                <div class="login-box">
-                                    <div class="card shadow-sm border-0">
-                                        <div class="card-body login-card-body">
-                                            <h2 class="h2 text-center my-4">{{ __('Two-Factor Setup') }}</h2>
-                                            <p class="text-muted text-center mb-4">Please scan this QR code
-                                                to continue.</p>
-                                            <div class="mb-4 text-center">{!! $qrCode !!}</div>
-                                            <p>
-                                                You can use any popular TOTP (Time-based One-Time Password) app to scan
-                                                the QR code above. Once your account is added to the app, it will
-                                                generate a verification code that you must enter to proceed.
-                                                Some recommended TOTP apps include:
-                                            </p>
-                                            <ul>
-                                                <li>
-                                                    <strong>Authy</strong>:
-                                                    <a href="https://apps.apple.com/app/authy/id494168017"
-                                                       target="_blank">iOS</a> |
-                                                    <a href="https://play.google.com/store/apps/details?id=com.authy.authy"
-                                                       target="_blank">Android</a>
-                                                </li>
-                                                <li>
-                                                    <strong>Google Authenticator</strong>:
-                                                    <a href="https://apps.apple.com/app/google-authenticator/id388497605"
-                                                       target="_blank">iOS</a> |
-                                                    <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2"
-                                                       target="_blank">Android</a>
-                                                </li>
-                                                <li>
-                                                    <strong>Microsoft Authenticator</strong>:
-                                                    <a href="https://apps.apple.com/app/microsoft-authenticator/id983156458"
-                                                       target="_blank">iOS</a> |
-                                                    <a href="https://play.google.com/store/apps/details?id=com.azure.authenticator"
-                                                       target="_blank">Android</a>
-                                                </li>
-                                            </ul>
-                                            <p>
-                                                Simply download any of the above apps, scan the QR code, and use the
-                                                generated code to complete your two-factor authentication setup.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    @else
-                        @includeIf('svg.login-illustration')
-                    @endif
+                <div class="col-lg d-none d-lg-block">
+                    @includeIf('svg.login-illustration')
                 </div>
 
                 <div class="col-lg">
@@ -100,11 +50,6 @@
                                                         <div class="invalid-feedback">{{ $errors->first('code') }}</div>
                                                     @endif
                                                 </div>
-                                                @if($qrCode)
-                                                    <p>
-                                                        You can download the recovery codes from the 2FA settings page.
-                                                    </p>
-                                                @else
                                                     <div class="text-center text-muted my-3">
                                                         <span>— OR —</span>
                                                     </div>
@@ -139,7 +84,6 @@
                                                             <div>{{ $errors->first() }}</div>
                                                         </div>
                                                     @endif
-                                                @endif
 
                                                 {{-- Verify Button --}}
                                                 <div class="form-footer">
@@ -149,18 +93,9 @@
                                                 </div>
                                             </form>
                                             <div class="text-center mt-3">
-                                                @if($qrCode)
-                                                    <form method="POST" action="{{ route('twofactor.cancel') }}">
-                                                        @csrf
-                                                        <button type="submit" class="btn btn-link p-0 text-muted small">
-                                                            <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
-                                                        </button>
-                                                    </form>
-                                                @else
                                                     <a href="{{ route('backpack.auth.logout') }}" class="text-muted small">
                                                         <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
                                                     </a>
-                                                @endif
                                             </div>
                                         </div>
                                     </div>

@@ -65,7 +65,6 @@ abstract class TestCase extends BaseTestCase
             'session.driver' => 'array',
             'hashing.bcrypt.rounds' => 4,
             'auth.providers.users.model' => User::class,
-            'backpack-2fa.user_model' => User::class,
             'backpack.base.user_model_fqn' => User::class,
             'backpack.base.middleware_class' => [CheckIfAdmin::class],
             'backpack.ui.view_namespace' => 'backpack.theme-tabler::',
