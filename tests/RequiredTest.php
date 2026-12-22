@@ -138,7 +138,7 @@ class RequiredTest extends TestCase
         $user = $this->logIn();
         $this->finishSetup();
 
-        $this->followingRedirects()->from(route('admin.twofactor.index'))->post(route('admin.twofactor.disable'))
+        $this->followingRedirects()->from(route('admin.twofactor.index'))->post(route('admin.twofactor.disable'), ['current_password' => 'password'])
             ->assertOk()
             ->assertSee('2FA disabled successfully.')
             ->assertSee('Enable 2FA');
