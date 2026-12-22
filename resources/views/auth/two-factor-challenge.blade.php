@@ -1,16 +1,25 @@
-{{----}}
-
-@extends(backpack_view('layouts.auth'))
+{{-- Only some themes have an "auth" layout. The others use "plain" for their login page. --}}
+@extendsFirst([
+    config('backpack.ui.view_namespace').'layouts.auth',
+    config('backpack.ui.view_namespace').'layouts.plain',
+    backpack_theme_config('view_namespace_fallback').'layouts.auth',
+    backpack_theme_config('view_namespace_fallback').'layouts.plain',
+])
 
 @section('content')
     <div class="page page-center">
         <div class="container container-normal py-4">
             <div class="row align-items-center g-4">
-                <div class="col-lg d-none d-lg-block">
-                    @includeIf('svg.login-illustration')
-                </div>
+                @if(view()->exists('svg.login-illustration'))
+                    <div class="col-lg d-none d-lg-block">
+                        @include('svg.login-illustration')
+                    </div>
+                @endif
 
-                <div class="col-lg">
+                <div @class([
+                    'col-lg' => view()->exists('svg.login-illustration'),
+                    'col-md-8 col-lg-6 mx-auto' => !view()->exists('svg.login-illustration'),
+                ])>
                     <div class="container-tight">
                         <div class="text-center mb-4 display-6 auth-logo-container">
                             {!! backpack_theme_config('project_logo') !!}

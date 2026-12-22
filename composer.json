@@ -2,7 +2,7 @@
     "name": "renderbit/backpack-2fa",
     "type": "library",
     "description": "2FA integration for Laravel Backpack using Fortify",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "keywords": ["backpack", "totp", "laravel", "fortify", "two-factor-authentication", "auth", "2FA"],
     "homepage": "https://github.com/renderbit/backpack-2fa",
     "license": "MIT",
@@ -18,6 +18,8 @@
         "laravel/fortify": "^1.31"
     },
     "require-dev": {
+        "backpack/theme-coreuiv2": "^1.2",
+        "backpack/theme-coreuiv4": "^1.1",
         "backpack/theme-tabler": "^1.2 || ^2.0",
         "orchestra/testbench": "^8.0 || ^9.0 || ^10.0",
         "phpunit/phpunit": "^10.5 || ^11.0"
