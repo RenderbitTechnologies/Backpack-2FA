@@ -56,7 +56,7 @@
                             </div>
                         </div>
                     @else
-                        @include('svg.login-illustration')
+                        @includeIf('svg.login-illustration')
                     @endif
                 </div>
 
@@ -149,7 +149,7 @@
                                                 </div>
                                             </form>
                                             <div class="text-center mt-3">
-                                                <a href="{{ $qrCode ? route('twofactor.cancel', ['param' => $user_id]) : route('backpack.auth.logout') }}"
+                                                <a href="{{ $qrCode ? route('twofactor.cancel') : route('backpack.auth.logout') }}"
                                                    class="text-muted small">
                                                     <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
                                                 </a>

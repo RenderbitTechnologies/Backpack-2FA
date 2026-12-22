@@ -2,7 +2,10 @@
 
 namespace Renderbit\Backpack2fa;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Fortify;
 use Renderbit\Backpack2fa\Actions\TwoFactorLoginResponse;
@@ -35,14 +38,26 @@ class Backpack2FAServiceProvider extends ServiceProvider
         App::singleton(TwoFactorChallengeViewResponseContract::class, BackpackTwoFactorChallengeViewResponse::class);
 
         Fortify::authenticateUsing(function ($request) {
+            // Only check the password. A login here would come before Fortify's 2FA check.
             $credentials = $request->only(backpack_authentication_column(), 'password');
-            if (auth('backpack')->attempt($credentials)) {
-                return auth('backpack')->user();
-            }
+            $provider = backpack_auth()->getProvider();
+            $user = $provider->retrieveByCredentials($credentials);
+
+            return $user && $provider->validateCredentials($user, $credentials) ? $user : null;
         });
 
         $router = $this->app['router'];
         $router->aliasMiddleware('twofactor', EnsureTwoFactorVerified::class);
+        // Also covers Backpack's own dashboard and account routes.
+        $router->pushMiddlewareToGroup(config('backpack.base.middleware_key', 'admin'), EnsureTwoFactorVerified::class);
+
+        // An app can define its own "two-factor" limiter.
+        if (!RateLimiter::limiter('two-factor')) {
+            RateLimiter::for('two-factor', function (Request $request) {
+                return Limit::perMinute(5)->by($request->session()->get('login.id') ?: $request->ip());
+            });
+        }
+
         Log::info('Fortify guard: ' . config('fortify.guard'));
     }
 
@@ -52,5 +67,9 @@ class Backpack2FAServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/fortify.php', 'fortify');
 
         config(['fortify.guard' => 'backpack']);
+
+        // Fortify's routes accept a session that has only passed the password
+        // check. routes/web.php defines the ones that the package needs.
+        Fortify::ignoreRoutes();
     }
 }

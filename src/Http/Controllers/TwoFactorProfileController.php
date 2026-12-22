@@ -6,10 +6,11 @@ use Illuminate\Http\Request;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Illuminate\Routing\Controller;
 use PragmaRX\Google2FA\Google2FA;
-use App\Models\User; // Allow this to be overridden via config
 
 class TwoFactorProfileController extends Controller
 {
+    private const PENDING_SETUP = 'auth.two_factor_pending_setup';
+
     public function index(Request $request)
     {
         $user = backpack_user();
@@ -36,6 +37,8 @@ class TwoFactorProfileController extends Controller
             'two_factor_recovery_codes' => encrypt(json_encode(collect(range(1, 8))->map(fn() => str()->random(10))->all())),
         ])->save();
 
+        $this->rememberPendingSetup($request, $user);
+
         return view('backpack-2fa::auth.twofactor-qr', [
             'qrCode' => $this->getQrCode($user),
         ]);
@@ -53,15 +56,42 @@ class TwoFactorProfileController extends Controller
         return redirect()->back()->with('status', '2FA disabled successfully.');
     }
 
+    /**
+     * Cancels only a setup that this session started and did not finish.
+     */
     public function cancel2faFlow(Request $request)
     {
-        $user = config('backpack-2fa.user_model')::find($request->get('param'));
-        $user->update([
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-        ]);
+        $pending = $request->session()->pull(self::PENDING_SETUP);
+
+        // A verified session means that the user entered a code after the setup.
+        if (!$pending || $request->session()->get('auth.two_factor_verified')) {
+            return redirect()->route('admin.twofactor.index');
+        }
+
+        $user = config('backpack-2fa.user_model')::find($pending['user_id']);
+
+        // Leave a later setup of the same user alone.
+        if ($user && $user->two_factor_secret === $pending['secret']) {
+            $user->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+            ])->save();
+        }
+
+        $request->session()->forget(['login.id', 'login.remember']);
 
         return redirect()->route('admin.twofactor.index')->with('status', '2FA setup cancelled.');
+    }
+
+    protected function rememberPendingSetup(Request $request, $user)
+    {
+        $request->session()->put(self::PENDING_SETUP, [
+            'user_id' => $user->getAuthIdentifier(),
+            'secret' => $user->two_factor_secret,
+        ]);
+
+        // The new secret needs a code of its own.
+        $request->session()->forget('auth.two_factor_verified');
     }
 
     public function regenerateRecoveryCodes(Request $request)
@@ -126,9 +156,10 @@ class TwoFactorProfileController extends Controller
             'two_factor_recovery_codes' => encrypt(json_encode(collect(range(1, 8))->map(fn() => str()->random(10))->all())),
         ])->save();
 
+        $this->rememberPendingSetup($request, $user);
+
         $twoFactorSecret = $this->getQrCode($user);
 
-        session()->forget('auth.two_factor_verified');
         $request->session()->put('login.id', $user->getAuthIdentifier());
         $request->session()->put('login.remember', $request->filled('remember'));
 

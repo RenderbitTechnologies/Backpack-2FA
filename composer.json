@@ -17,9 +17,19 @@
         "pragmarx/google2fa-qrcode": "^2.0",
         "laravel/fortify": "^1.31"
     },
+    "require-dev": {
+        "backpack/theme-tabler": "^1.2 || ^2.0",
+        "orchestra/testbench": "^8.0 || ^9.0 || ^10.0",
+        "phpunit/phpunit": "^10.5 || ^11.0"
+    },
     "autoload": {
         "psr-4": {
             "Renderbit\\Backpack2fa\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Renderbit\\Backpack2fa\\Tests\\": "tests/"
         }
     },
     "authors": [
