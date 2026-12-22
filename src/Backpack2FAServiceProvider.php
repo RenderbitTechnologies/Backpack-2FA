@@ -4,7 +4,6 @@ namespace Renderbit\Backpack2fa;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
@@ -24,6 +23,7 @@ class Backpack2FAServiceProvider extends ServiceProvider
     {
         // Fortify must look users up where Backpack does. Set here and not in
         // register(), because Backpack loads its own config while booting.
+        // The other Fortify settings belong to the app.
         config(['fortify.guard' => backpack_guard_name()]);
 
         $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
@@ -31,7 +31,6 @@ class Backpack2FAServiceProvider extends ServiceProvider
 
         $this->publishes([
             __DIR__.'/../config/backpack-2fa.php' => config_path('backpack-2fa.php'),
-            __DIR__.'/../config/fortify.php' => config_path('fortify.php'),
         ], 'config');
 
         $this->publishes([
@@ -64,14 +63,11 @@ class Backpack2FAServiceProvider extends ServiceProvider
         if (!RateLimiter::limiter('two-factor')) {
             RateLimiter::for('two-factor', fn () => Limit::none());
         }
-
-        Log::info('Fortify guard: ' . config('fortify.guard'));
     }
 
     public function register()
     {
         $this->mergeConfigFrom(__DIR__.'/../config/backpack-2fa.php', 'backpack-2fa');
-        $this->mergeConfigFrom(__DIR__.'/../config/fortify.php', 'fortify');
 
         // Fortify's routes accept a session that has only passed the password
         // check. routes/web.php defines the ones that the package needs.
