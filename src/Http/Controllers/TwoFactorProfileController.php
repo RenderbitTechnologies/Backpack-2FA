@@ -5,7 +5,6 @@ namespace Renderbit\Backpack2fa\Http\Controllers;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Actions\GenerateNewRecoveryCodes;
@@ -16,6 +15,7 @@ use Laravel\Fortify\Fortify;
 use Laravel\Fortify\RecoveryCode;
 use Illuminate\Routing\Controller;
 use PragmaRX\Google2FA\Google2FA;
+use Renderbit\Backpack2fa\CurrentPassword;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class TwoFactorProfileController extends Controller
@@ -171,36 +171,16 @@ class TwoFactorProfileController extends Controller
             );
         }
 
-        // Counted per user, for all actions together.
-        $key = "backpack-2fa:password:{$user->getAuthIdentifier()}";
-
-        // Count first, so requests sent at the same time cannot pass the limit.
-        $attempts = RateLimiter::hit($key, config('backpack-2fa.lock_minutes') * 60);
-
-        if ($attempts > config('backpack-2fa.max_attempts')) {
-            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
-
-            $this->refusePassword(
-                "Too many attempts. Please try again in {$minutes} ".str('minute')->plural($minutes).'.',
-                429
-            );
+        try {
+            $correct = CurrentPassword::check($user, $request->input('current_password'), 'current_password');
+        } catch (ValidationException $e) {
+            throw $e->redirectTo(route('admin.twofactor.index'));
         }
 
-        $password = $request->input('current_password');
-
-        if (!is_string($password)
-            || !backpack_auth()->getProvider()->validateCredentials($user, ['password' => $password])) {
-            $this->refusePassword(__('validation.current_password'), 422);
+        if (!$correct) {
+            throw ValidationException::withMessages(['current_password' => __('validation.current_password')])
+                ->redirectTo(route('admin.twofactor.index'));
         }
-
-        RateLimiter::clear($key);
-    }
-
-    private function refusePassword(string $message, int $status): never
-    {
-        throw ValidationException::withMessages(['current_password' => $message])
-            ->status($status)
-            ->redirectTo(route('admin.twofactor.index'));
     }
 
     private function pendingSecret(Request $request, $user): ?string
