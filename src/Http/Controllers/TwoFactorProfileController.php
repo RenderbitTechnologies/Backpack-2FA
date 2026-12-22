@@ -14,8 +14,8 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\RecoveryCode;
 use Illuminate\Routing\Controller;
-use PragmaRX\Google2FA\Google2FA;
 use Renderbit\Backpack2fa\CurrentPassword;
+use PragmaRX\Google2FA\Google2FA;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class TwoFactorProfileController extends Controller
