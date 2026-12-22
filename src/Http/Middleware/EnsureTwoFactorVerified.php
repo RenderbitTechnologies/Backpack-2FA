@@ -4,6 +4,7 @@ namespace Renderbit\Backpack2fa\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Renderbit\Backpack2fa\TwoFactorRequirement;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class EnsureTwoFactorVerified
@@ -15,6 +16,10 @@ class EnsureTwoFactorVerified
 
         if (!$user) {
             return redirect(backpack_url('login'));
+        }
+
+        if (TwoFactorRequirement::blocks($request, $user)) {
+            return TwoFactorRequirement::response($request);
         }
 
         if (!$user->two_factor_secret || TwoFactorVerification::covers($request, $user)) {

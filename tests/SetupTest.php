@@ -134,6 +134,24 @@ class SetupTest extends TestCase
         $this->assertNoTwoFactor();
     }
 
+    public function test_the_setup_page_shows_the_key_and_a_link_for_phones()
+    {
+        config(['app.name' => 'Shop & "Co"']);
+        $this->post(route('two-factor.setup'));
+        $secret = Fortify::currentEncrypter()->decrypt(session(self::PENDING)['secret']);
+
+        $document = new \DOMDocument();
+        @$document->loadHTML($this->get(route('two-factor.setup'))->assertOk()->getContent());
+        $page = new \DOMXPath($document);
+
+        // Exactly the key, so that copying it adds no spaces.
+        $this->assertSame($secret, $page->evaluate('string(//*[@id="two-factor-key"])'));
+        $this->assertSame(
+            app(Google2FA::class)->getQRCodeUrl('Shop & "Co"', $this->user->email, $secret),
+            $page->evaluate('string(//a[@id="two-factor-link"]/@href)')
+        );
+    }
+
     public function test_an_abandoned_setup_does_not_lock_the_user_out()
     {
         $this->post(route('two-factor.setup'));

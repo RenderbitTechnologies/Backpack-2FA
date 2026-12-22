@@ -7,6 +7,7 @@ use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
 use Illuminate\Routing\Controller;
 use PragmaRX\Google2FA\Google2FA;
+use Renderbit\Backpack2fa\TwoFactorRequirement;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class TwoFactorProfileController extends Controller
@@ -76,10 +77,20 @@ class TwoFactorProfileController extends Controller
         }
 
         $secret = $this->pendingSecret($request, $user);
+        $required = TwoFactorRequirement::appliesTo($user);
 
-        return $secret
-            ? view('backpack-2fa::auth.twofactor-confirm', ['qrCode' => $this->getQrCode($user, $secret)])
-            : view('backpack-2fa::auth.twofactor-setup');
+        if (!$secret) {
+            return view('backpack-2fa::auth.twofactor-setup', ['required' => $required]);
+        }
+
+        $setupUrl = (new Google2FA())->getQRCodeUrl(config('app.name'), $user->email, $secret);
+
+        return view('backpack-2fa::auth.twofactor-confirm', [
+            'required' => $required,
+            'qrCode' => $this->getQrCode($setupUrl),
+            'setupUrl' => $setupUrl,
+            'secret' => $secret,
+        ]);
     }
 
     /**
@@ -175,16 +186,14 @@ class TwoFactorProfileController extends Controller
         return Fortify::currentEncrypter()->encrypt(json_encode($codes));
     }
 
-    private function getQrCode($user, string $secret): string
+    private function getQrCode(string $setupUrl): string
     {
-        $qrCodeUrl = (new Google2FA())->getQRCodeUrl(config('app.name'), $user->email, $secret);
-
         $renderer = new \BaconQrCode\Renderer\ImageRenderer(
             new \BaconQrCode\Renderer\RendererStyle\RendererStyle(200),
             new \BaconQrCode\Renderer\Image\SvgImageBackEnd()
         );
 
-        $svg = (new \BaconQrCode\Writer($renderer))->writeString($qrCodeUrl);
+        $svg = (new \BaconQrCode\Writer($renderer))->writeString($setupUrl);
 
         // Leave out the XML declaration, which is not valid inside HTML.
         return substr($svg, strpos($svg, '<svg'));
