@@ -2,9 +2,18 @@
 
 namespace Renderbit\Backpack2fa\Http\Controllers;
 
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
+use Laravel\Fortify\Actions\GenerateNewRecoveryCodes;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\RecoveryCode;
 use Illuminate\Routing\Controller;
 use PragmaRX\Google2FA\Google2FA;
 use Renderbit\Backpack2fa\TwoFactorVerification;
@@ -26,36 +35,30 @@ class TwoFactorProfileController extends Controller
         ]);
     }
 
-    public function disable(Request $request)
+    public function disable(Request $request, DisableTwoFactorAuthentication $disable)
     {
         $user = backpack_user();
+        $this->requireTwoFactorAndPassword($request, $user);
 
-        $user->forceFill([
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-        ])->save();
+        $disable($user);
 
         return redirect()->back()->with('status', '2FA disabled successfully.');
     }
 
-    public function regenerateRecoveryCodes(Request $request)
+    public function regenerateRecoveryCodes(Request $request, GenerateNewRecoveryCodes $generate)
     {
         $user = backpack_user();
+        $this->requireTwoFactorAndPassword($request, $user);
 
-        $user->forceFill([
-            'two_factor_recovery_codes' => $this->newRecoveryCodes(),
-        ])->save();
+        $generate($user);
 
         return redirect()->back()->with('status', 'Recovery codes regenerated.');
     }
 
-    public function downloadRecoveryCodes()
+    public function downloadRecoveryCodes(Request $request)
     {
         $user = backpack_user();
-
-        if (!$user->two_factor_secret) {
-            return redirect()->back()->with('error', '2FA is not enabled.');
-        }
+        $this->requireTwoFactorAndPassword($request, $user);
 
         $codes = json_decode(Fortify::currentEncrypter()->decrypt($user->two_factor_recovery_codes ?? ''), true) ?? [];
 
@@ -134,6 +137,10 @@ class TwoFactorProfileController extends Controller
             'two_factor_confirmed_at' => now(),
         ])->save();
 
+        // Fortify's own actions would save the secret before the first code.
+        TwoFactorAuthenticationEnabled::dispatch($user);
+        TwoFactorAuthenticationConfirmed::dispatch($user);
+
         $request->session()->forget(self::PENDING_SETUP);
         $request->session()->regenerate();
         TwoFactorVerification::store($request, $user);
@@ -150,6 +157,50 @@ class TwoFactorProfileController extends Controller
             'status',
             $cancelled ? '2FA setup cancelled.' : 'There is no unfinished 2FA setup to cancel.'
         );
+    }
+
+    /**
+     * An open session is not enough to weaken 2FA or to read the recovery
+     * codes. The password is checked each time and never remembered.
+     */
+    private function requireTwoFactorAndPassword(Request $request, $user): void
+    {
+        if (!$user->two_factor_secret) {
+            throw new HttpResponseException(
+                redirect()->route('admin.twofactor.index')->with('error', '2FA is not enabled.')
+            );
+        }
+
+        // Counted per user, for all actions together.
+        $key = "backpack-2fa:password:{$user->getAuthIdentifier()}";
+
+        // Count first, so requests sent at the same time cannot pass the limit.
+        $attempts = RateLimiter::hit($key, config('backpack-2fa.lock_minutes') * 60);
+
+        if ($attempts > config('backpack-2fa.max_attempts')) {
+            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
+
+            $this->refusePassword(
+                "Too many attempts. Please try again in {$minutes} ".str('minute')->plural($minutes).'.',
+                429
+            );
+        }
+
+        $password = $request->input('current_password');
+
+        if (!is_string($password)
+            || !backpack_auth()->getProvider()->validateCredentials($user, ['password' => $password])) {
+            $this->refusePassword(__('validation.current_password'), 422);
+        }
+
+        RateLimiter::clear($key);
+    }
+
+    private function refusePassword(string $message, int $status): never
+    {
+        throw ValidationException::withMessages(['current_password' => $message])
+            ->status($status)
+            ->redirectTo(route('admin.twofactor.index'));
     }
 
     private function pendingSecret(Request $request, $user): ?string
@@ -170,7 +221,7 @@ class TwoFactorProfileController extends Controller
 
     private function newRecoveryCodes(): string
     {
-        $codes = collect(range(1, 8))->map(fn () => str()->random(10))->all();
+        $codes = Collection::times(8, fn () => RecoveryCode::generate())->all();
 
         return Fortify::currentEncrypter()->encrypt(json_encode($codes));
     }
