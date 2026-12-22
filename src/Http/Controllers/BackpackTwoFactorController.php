@@ -6,6 +6,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorChallengeViewResponse;
+use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 
@@ -50,7 +51,9 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
 
         $response = parent::store($request);
 
-        if (backpack_auth()->check()) {
+        // Fortify returns this response only for an accepted code. Being logged in
+        // is no proof: a second password login keeps the pending "login.id".
+        if ($response instanceof TwoFactorLoginResponse) {
             RateLimiter::clear($key);
         }
 

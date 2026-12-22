@@ -287,6 +287,21 @@ class TwoFactorTest extends TestCase
         $this->get('/admin/dashboard')->assertOk();
     }
 
+    public function test_logging_in_with_the_password_again_does_not_clear_wrong_codes()
+    {
+        $user = $this->userWithTwoFactor();
+        $this->startChallenge($user);
+
+        // The new login keeps the pending "login.id", so the wrong code is sent
+        // by a session that is logged in.
+        for ($i = 0; $i < 5; $i++) {
+            $this->logIn($user);
+            $this->submitWrongCodes(1);
+        }
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)])
+            ->assertSessionHasErrors(['code' => 'Too many attempts. Please try again in 15 minutes.']);
+    }
+
     public function test_the_limit_can_be_configured()
     {
         config(['backpack-2fa.max_attempts' => 2, 'backpack-2fa.lock_minutes' => 1]);
