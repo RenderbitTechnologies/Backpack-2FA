@@ -55,7 +55,7 @@ class ChallengeTest extends TestCase
     {
         $user = $this->userWithTwoFactor();
         backpack_auth()->login($user);
-        $this->get(route('admin.twofactor.index'))->assertRedirect(route('two-factor.login'));
+        $this->get(backpack_url('dashboard'))->assertRedirect(route('two-factor.login'));
 
         return $user;
     }
