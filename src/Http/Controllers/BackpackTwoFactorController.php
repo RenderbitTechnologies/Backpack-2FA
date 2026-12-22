@@ -11,6 +11,7 @@ use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Events\TwoFactorAuthenticationFailed;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
+use Renderbit\Backpack2fa\Text;
 
 class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionController
 {
@@ -47,7 +48,7 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
         // Nothing to check, so this is not an attempt.
         if (!$request->filled('code') && !$request->filled('recovery_code')) {
             throw ValidationException::withMessages([
-                'code' => __('Enter an authentication code or a recovery code.'),
+                'code' => Text::get('errors.blank_code'),
             ])->redirectTo(route('two-factor.login'));
         }
 
@@ -58,10 +59,8 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
         $attempts = RateLimiter::hit($key, config('backpack-2fa.lock_minutes') * 60);
 
         if ($attempts > config('backpack-2fa.max_attempts')) {
-            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
-
             throw ValidationException::withMessages([
-                'code' => "Too many attempts. Please try again in {$minutes} ".str('minute')->plural($minutes).'.',
+                'code' => Text::lockedFor($key),
             ])->status(429)->redirectTo(route('two-factor.login'));
         }
 

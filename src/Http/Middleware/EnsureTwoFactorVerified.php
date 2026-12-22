@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Renderbit\Backpack2fa\Listeners\RecordRememberChoice;
 use Illuminate\Http\Request;
+use Renderbit\Backpack2fa\Text;
 use Renderbit\Backpack2fa\TwoFactorRequirement;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
@@ -18,7 +19,7 @@ class EnsureTwoFactorVerified
 
         if (!$user) {
             // Laravel turns this into a 401 for JSON, and a redirect for a page.
-            throw new AuthenticationException(redirectTo: backpack_url('login'));
+            throw new AuthenticationException(Text::get('errors.unauthenticated'), redirectTo: backpack_url('login'));
         }
 
         if (TwoFactorRequirement::blocks($request, $user)) {
@@ -43,7 +44,7 @@ class EnsureTwoFactorVerified
         // 423 is what Laravel's own "password.confirm" middleware returns.
         return $request->expectsJson()
             ? response()->json([
-                'message' => __('Two factor authentication required.'),
+                'message' => Text::get('errors.code_required'),
                 'challenge_url' => $challengeUrl,
             ], 423)
             : redirect()->guest($challengeUrl);

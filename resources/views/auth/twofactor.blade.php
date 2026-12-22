@@ -1,8 +1,10 @@
 @extends(backpack_view('blank'))
 
+@php use Renderbit\Backpack2fa\Text; @endphp
+
 @section('content')
     <div class="container">
-        <h3 class="mb-4">Two-Factor Authentication</h3>
+        <h3 class="mb-4">{{ Text::get('settings.title') }}</h3>
 
         @if (session('status'))
             <div class="alert alert-success">{{ session('status') }}</div>
@@ -14,8 +16,8 @@
             <!-- Popular TOTP Apps Card -->
             <div class="col-md-12 mb-3">
                 <div class="card p-3 h-100">
-                    <h5>Popular TOTP Apps</h5>
-                    <p>Install one of these apps on your device to use TOTP Login:</p>
+                    <h5>{{ Text::get('settings.apps') }}</h5>
+                    <p>{{ Text::get('settings.apps_intro') }}</p>
                     <ul>
                         <li>
                             <strong>Google Authenticator</strong> -
@@ -50,15 +52,15 @@
         @if (!$enabled)
             <form action="{{ route('admin.twofactor.enable') }}" method="POST">
                 @csrf
-                <button type="submit" class="btn btn-primary">Enable 2FA</button>
+                <button type="submit" class="btn btn-primary">{{ Text::get('settings.enable') }}</button>
             </form>
         @else
             <!-- Recovery codes and disabling: each action needs the current password -->
             <form method="POST" action="{{ route('admin.twofactor.download') }}" id="two-factor-actions" class="card p-3 mb-3">
                 @csrf
-                <h5>Manage 2FA</h5>
+                <h5>{{ Text::get('settings.manage') }}</h5>
                 <div class="mb-3">
-                    <label class="form-label" for="current_password">Current password</label>
+                    <label class="form-label" for="current_password">{{ Text::get('settings.current_password') }}</label>
                     <input type="password"
                            name="current_password"
                            id="current_password"
@@ -72,15 +74,15 @@
                 <div>
                     <button type="submit"
                             class="btn btn-success"
-                            formaction="{{ route('admin.twofactor.download') }}">Download Codes</button>
+                            formaction="{{ route('admin.twofactor.download') }}">{{ Text::get('settings.download') }}</button>
                     <button type="submit"
                             class="btn btn-outline-secondary"
                             formaction="{{ route('admin.twofactor.recovery') }}"
-                            data-confirm="Replace your recovery codes? The old codes will stop working.">Regenerate Codes</button>
+                            data-confirm="{{ Text::get('settings.regenerate_confirm') }}">{{ Text::get('settings.regenerate') }}</button>
                     <button type="submit"
                             class="btn btn-danger"
                             formaction="{{ route('admin.twofactor.disable') }}"
-                            data-confirm="Disable 2FA? Your account will then need only a password to log in.">Disable 2FA</button>
+                            data-confirm="{{ Text::get('settings.disable_confirm') }}">{{ Text::get('settings.disable') }}</button>
                 </div>
             </form>
             <script>

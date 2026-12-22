@@ -16,6 +16,7 @@ use Laravel\Fortify\RecoveryCode;
 use Illuminate\Routing\Controller;
 use Renderbit\Backpack2fa\CurrentPassword;
 use PragmaRX\Google2FA\Google2FA;
+use Renderbit\Backpack2fa\Text;
 use Renderbit\Backpack2fa\TwoFactorRequirement;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
@@ -43,7 +44,7 @@ class TwoFactorProfileController extends Controller
 
         $disable($user);
 
-        return redirect()->back()->with('status', '2FA disabled successfully.');
+        return redirect()->back()->with('status', Text::get('status.disabled'));
     }
 
     public function regenerateRecoveryCodes(Request $request, GenerateNewRecoveryCodes $generate)
@@ -53,7 +54,7 @@ class TwoFactorProfileController extends Controller
 
         $generate($user);
 
-        return redirect()->back()->with('status', 'Recovery codes regenerated.');
+        return redirect()->back()->with('status', Text::get('status.codes_regenerated'));
     }
 
     public function downloadRecoveryCodes(Request $request)
@@ -139,7 +140,7 @@ class TwoFactorProfileController extends Controller
 
         if ($code === '' || !$provider->verify($secret, $code)) {
             return redirect()->route('two-factor.setup')->withErrors([
-                'code' => __('The provided two factor authentication code was invalid.'),
+                'code' => Text::get('errors.invalid_code'),
             ]);
         }
 
@@ -158,7 +159,7 @@ class TwoFactorProfileController extends Controller
         TwoFactorVerification::store($request, $user);
 
         return redirect()->route('admin.twofactor.index')
-            ->with('status', '2FA is now on. Download your recovery codes and keep them in a safe place.');
+            ->with('status', Text::get('status.enabled'));
     }
 
     public function cancelSetup(Request $request)
@@ -167,7 +168,7 @@ class TwoFactorProfileController extends Controller
 
         return redirect()->route('admin.twofactor.index')->with(
             'status',
-            $cancelled ? '2FA setup cancelled.' : 'There is no unfinished 2FA setup to cancel.'
+            $cancelled ? Text::get('status.setup_cancelled') : Text::get('status.nothing_to_cancel')
         );
     }
 
@@ -179,7 +180,7 @@ class TwoFactorProfileController extends Controller
     {
         if (!$user->two_factor_secret) {
             throw new HttpResponseException(
-                redirect()->route('admin.twofactor.index')->with('error', '2FA is not enabled.')
+                redirect()->route('admin.twofactor.index')->with('error', Text::get('errors.not_enabled'))
             );
         }
 
@@ -208,7 +209,7 @@ class TwoFactorProfileController extends Controller
 
     private function alreadyEnabled()
     {
-        return redirect()->route('admin.twofactor.index')->with('status', '2FA is already enabled.');
+        return redirect()->route('admin.twofactor.index')->with('status', Text::get('status.already_enabled'));
     }
 
     private function newRecoveryCodes(): string
