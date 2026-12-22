@@ -3,15 +3,17 @@
 namespace Renderbit\Backpack2fa;
 
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 use Laravel\Fortify\Fortify;
 use Renderbit\Backpack2fa\Actions\TwoFactorLoginResponse;
 use Illuminate\Support\Facades\App;
 use Laravel\Fortify\Contracts\TwoFactorChallengeViewResponse as TwoFactorChallengeViewResponseContract;
 use Renderbit\Backpack2fa\Http\Middleware\EnsureTwoFactorVerified;
+use Renderbit\Backpack2fa\Listeners\ConfirmTwoFactorSetup;
 use Renderbit\Backpack2fa\Responses\BackpackTwoFactorChallengeViewResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
 
@@ -51,11 +53,12 @@ class Backpack2FAServiceProvider extends ServiceProvider
         // Also covers Backpack's own dashboard and account routes.
         $router->pushMiddlewareToGroup(config('backpack.base.middleware_key', 'admin'), EnsureTwoFactorVerified::class);
 
-        // An app can define its own "two-factor" limiter.
+        Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, ConfirmTwoFactorSetup::class);
+
+        // BackpackTwoFactorController limits wrong codes. An app can add a limit
+        // of its own by defining the "two-factor" limiter.
         if (!RateLimiter::limiter('two-factor')) {
-            RateLimiter::for('two-factor', function (Request $request) {
-                return Limit::perMinute(5)->by($request->session()->get('login.id') ?: $request->ip());
-            });
+            RateLimiter::for('two-factor', fn () => Limit::none());
         }
 
         Log::info('Fortify guard: ' . config('fortify.guard'));

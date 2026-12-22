@@ -57,34 +57,60 @@ class TwoFactorProfileController extends Controller
     }
 
     /**
-     * Cancels only a setup that this session started and did not finish.
+     * Cancels only a setup that this session started, and only until the user's
+     * first accepted code sets two_factor_confirmed_at.
      */
     public function cancel2faFlow(Request $request)
     {
-        $pending = $request->session()->pull(self::PENDING_SETUP);
+        $cancelled = $this->removePendingSetup($request);
 
-        // A verified session means that the user entered a code after the setup.
-        if (!$pending || $request->session()->get('auth.two_factor_verified')) {
-            return redirect()->route('admin.twofactor.index');
+        if (backpack_auth()->check()) {
+            return redirect()->route('admin.twofactor.index')->with(
+                'status',
+                $cancelled ? '2FA setup cancelled.' : 'There is no unfinished 2FA setup to cancel.'
+            );
         }
 
-        $user = config('backpack-2fa.user_model')::find($pending['user_id']);
+        if ($cancelled) {
+            $request->session()->forget(['login.id', 'login.remember']);
+        }
+
+        return redirect(backpack_url('login'));
+    }
+
+    private function removePendingSetup(Request $request): bool
+    {
+        $pending = $request->session()->pull(self::PENDING_SETUP);
+        // During the forced setup the user is logged out and known by login.id.
+        $userId = backpack_auth()->id() ?? $request->session()->get('login.id');
+
+        if (!$pending || $pending['user_id'] !== $userId) {
+            return false;
+        }
+
+        $user = config('backpack-2fa.user_model')::find($userId);
 
         // Leave a later setup of the same user alone.
-        if ($user && $user->two_factor_secret === $pending['secret']) {
-            $user->forceFill([
-                'two_factor_secret' => null,
-                'two_factor_recovery_codes' => null,
-            ])->save();
+        if (!$user || $user->two_factor_secret !== $pending['secret']) {
+            return false;
         }
 
-        $request->session()->forget(['login.id', 'login.remember']);
-
-        return redirect()->route('admin.twofactor.index')->with('status', '2FA setup cancelled.');
+        // Check again in the UPDATE, in case a code is accepted at the same time.
+        return $user->newQuery()
+            ->whereKey($userId)
+            ->where('two_factor_secret', $pending['secret'])
+            ->whereNull('two_factor_confirmed_at')
+            ->update([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+            ]) === 1;
     }
 
     protected function rememberPendingSetup(Request $request, $user)
     {
+        // Left over if the user disabled an earlier 2FA setup.
+        $user->forceFill(['two_factor_confirmed_at' => null])->save();
+
         $request->session()->put(self::PENDING_SETUP, [
             'user_id' => $user->getAuthIdentifier(),
             'secret' => $user->two_factor_secret,

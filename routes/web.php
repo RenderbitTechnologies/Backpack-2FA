@@ -25,7 +25,7 @@ Route::group([
 });
 
 // The cancel action needs the session, to know which setup to cancel.
-Route::get('two-factor/cancel', [TwoFactorProfileController::class, 'cancel2faFlow'])
+Route::post('two-factor/cancel', [TwoFactorProfileController::class, 'cancel2faFlow'])
     ->middleware(config('backpack.base.web_middleware', 'web'))
     ->name('twofactor.cancel');
 

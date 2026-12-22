@@ -53,8 +53,8 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <!-- Cancel / Disable 2FA -->
-            <form method="GET" action="{{ route('twofactor.cancel') }}">
+            <!-- Cancel this setup -->
+            <form method="POST" action="{{ route('twofactor.cancel') }}">
                 @csrf
                 <button type="submit" class="btn btn-danger">Cancel</button>
             </form>

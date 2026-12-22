@@ -67,7 +67,7 @@ php artisan optimize:clear
 | `/admin/two-factor/disable` | POST | Disable 2FA for the logged-in user |
 | `/admin/two-factor/recovery-codes` | POST | Regenerate recovery codes |
 | `/admin/two-factor/recovery-codes-download` | POST | Download recovery codes as a `.txt` file |
-| `/two-factor/cancel` | GET | Cancel a 2FA setup that the same session started and did not finish |
+| `/two-factor/cancel` | POST | Cancel a 2FA setup that the same session started and did not finish |
 | `/admin/two-factor-challenge` | GET | Display Fortify 2FA login challenge form |
 | `/admin/two-factor-challenge` | POST | Submit Fortify 2FA login challenge form |
 | `/two-factor-challenge` | POST | Same as above. The challenge view posts here |
@@ -76,7 +76,15 @@ All `/admin` routes use the backpack guard and Backpack admin middleware automat
 
 The package turns off all of Fortify's own routes (`/login`, `/user/two-factor-authentication` and so on), because they accept a session that has only passed the password check. If your app used one of them, define it in your app behind the `twofactor` middleware.
 
-A user gets five code attempts a minute. To change this, define your own `two-factor` rate limiter.
+After five wrong codes, a user cannot try again for up to 15 minutes. An accepted code clears the count. To change this, set `max_attempts` and `lock_minutes` in `config/backpack-2fa.php`. To add a limit of your own, define a `two-factor` rate limiter.
+
+The count is kept in the default cache store. If your app runs on more than one server, use a store that they share, such as Redis.
+
+## Upgrading to 1.3
+
+- Published views: `/two-factor/cancel` now takes POST only. If you published the views, publish them again or change both cancel links to POST forms with `@csrf`. An old link returns a 405 error.
+- The users table needs Fortify's `two_factor_confirmed_at` column. The package now sets it at the first accepted code.
+- The default limit of five attempts a minute is now a 15-minute lock. A `two-factor` rate limiter that your app defines still works on top of it.
 
 ## Middleware
 
