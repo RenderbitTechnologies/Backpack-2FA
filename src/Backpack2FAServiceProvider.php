@@ -2,17 +2,21 @@
 
 namespace Renderbit\Backpack2fa;
 
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 use Laravel\Fortify\Fortify;
+use Renderbit\Backpack2fa\Actions\FailedTwoFactorLoginResponse;
 use Renderbit\Backpack2fa\Actions\TwoFactorLoginResponse;
 use Illuminate\Support\Facades\App;
+use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse as FailedTwoFactorLoginResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorChallengeViewResponse as TwoFactorChallengeViewResponseContract;
 use Renderbit\Backpack2fa\Http\Middleware\EnsureTwoFactorVerified;
 use Renderbit\Backpack2fa\Listeners\ConfirmTwoFactorSetup;
+use Renderbit\Backpack2fa\Listeners\RecordRememberChoice;
 use Renderbit\Backpack2fa\Responses\BackpackTwoFactorChallengeViewResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
 
@@ -57,6 +61,7 @@ class Backpack2FAServiceProvider extends ServiceProvider
         $router->pushMiddlewareToGroup(config('backpack.base.middleware_key', 'admin'), EnsureTwoFactorVerified::class);
 
         Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, ConfirmTwoFactorSetup::class);
+        Event::listen(Login::class, RecordRememberChoice::class);
 
         // BackpackTwoFactorController limits wrong codes. An app can add a limit
         // of its own by defining the "two-factor" limiter.
@@ -72,5 +77,8 @@ class Backpack2FAServiceProvider extends ServiceProvider
         // Fortify's routes accept a session that has only passed the password
         // check. routes/web.php defines the ones that the package needs.
         Fortify::ignoreRoutes();
+
+        // Not in boot(), so an app can still bind its own.
+        $this->app->singleton(FailedTwoFactorLoginResponseContract::class, FailedTwoFactorLoginResponse::class);
     }
 }

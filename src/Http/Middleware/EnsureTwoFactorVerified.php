@@ -3,6 +3,8 @@
 namespace Renderbit\Backpack2fa\Http\Middleware;
 
 use Closure;
+use Illuminate\Auth\AuthenticationException;
+use Renderbit\Backpack2fa\Listeners\RecordRememberChoice;
 use Illuminate\Http\Request;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
@@ -14,7 +16,8 @@ class EnsureTwoFactorVerified
         $user = $guard->user();
 
         if (!$user) {
-            return redirect(backpack_url('login'));
+            // Laravel turns this into a 401 for JSON, and a redirect for a page.
+            throw new AuthenticationException(redirectTo: backpack_url('login'));
         }
 
         if (!$user->two_factor_secret || TwoFactorVerification::covers($request, $user)) {
@@ -26,10 +29,18 @@ class EnsureTwoFactorVerified
         // login, because the challenge needs a "login.id" to open.
         $request->session()->put([
             'login.id' => $user->getAuthIdentifier(),
-            'login.remember' => $guard->viaRemember(),
+            'login.remember' => $request->session()->get(RecordRememberChoice::KEY, false),
         ]);
         $guard->logoutCurrentDevice();
 
-        return redirect()->route('two-factor.login');
+        $challengeUrl = route('two-factor.login');
+
+        // 423 is what Laravel's own "password.confirm" middleware returns.
+        return $request->expectsJson()
+            ? response()->json([
+                'message' => __('Two factor authentication required.'),
+                'challenge_url' => $challengeUrl,
+            ], 423)
+            : redirect()->guest($challengeUrl);
     }
 }
