@@ -7,6 +7,9 @@
         @if (session('status'))
             <div class="alert alert-success">{{ session('status') }}</div>
         @endif
+        @if (session('error'))
+            <div class="alert alert-danger">{{ session('error') }}</div>
+        @endif
         <div class="row mb-3">
             <!-- Popular TOTP Apps Card -->
             <div class="col-md-12 mb-3">
@@ -50,24 +53,50 @@
                 <button type="submit" class="btn btn-primary">Enable 2FA</button>
             </form>
         @else
-            <!-- Recovery Codes Card -->
-            <div class="card p-3 mb-3">
-                <h5>Recovery Codes:</h5>
-                <form method="POST" action="{{ route('admin.twofactor.download') }}">
-                    @csrf
-                    <button class="btn btn-success">Download Codes</button>
-                </form>
-                <form method="POST" action="{{ route('admin.twofactor.recovery') }}">
-                    @csrf
-                    <button class="btn btn-outline-secondary mt-2">Regenerate Codes</button>
-                </form>
-            </div>
-
-            <!-- Disable 2FA -->
-            <form method="POST" action="{{ route('admin.twofactor.disable') }}">
+            <!-- Recovery codes and disabling: each action needs the current password -->
+            <form method="POST" action="{{ route('admin.twofactor.download') }}" id="two-factor-actions" class="card p-3 mb-3">
                 @csrf
-                <button class="btn btn-danger">Disable 2FA</button>
+                <h5>Manage 2FA</h5>
+                <div class="mb-3">
+                    <label class="form-label" for="current_password">Current password</label>
+                    <input type="password"
+                           name="current_password"
+                           id="current_password"
+                           class="form-control {{ $errors->has('current_password') ? 'is-invalid' : '' }}"
+                           autocomplete="off"
+                           required>
+                    @if ($errors->has('current_password'))
+                        <div class="invalid-feedback">{{ $errors->first('current_password') }}</div>
+                    @endif
+                </div>
+                <div>
+                    <button type="submit"
+                            class="btn btn-success"
+                            formaction="{{ route('admin.twofactor.download') }}">Download Codes</button>
+                    <button type="submit"
+                            class="btn btn-outline-secondary"
+                            formaction="{{ route('admin.twofactor.recovery') }}"
+                            data-confirm="Replace your recovery codes? The old codes will stop working.">Regenerate Codes</button>
+                    <button type="submit"
+                            class="btn btn-danger"
+                            formaction="{{ route('admin.twofactor.disable') }}"
+                            data-confirm="Disable 2FA? Your account will then need only a password to log in.">Disable 2FA</button>
+                </div>
             </form>
+            <script>
+                document.getElementById('two-factor-actions').addEventListener('submit', function (event) {
+                    var question = event.submitter && event.submitter.dataset.confirm;
+
+                    if (question && !window.confirm(question)) {
+                        event.preventDefault();
+                        return;
+                    }
+
+                    // A download leaves the page open. Do not leave the password in it.
+                    var form = this;
+                    setTimeout(function () { form.reset(); });
+                });
+            </script>
         @endif
     </div>
 @endsection

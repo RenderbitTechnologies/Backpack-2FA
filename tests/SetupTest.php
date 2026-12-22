@@ -98,7 +98,7 @@ class SetupTest extends TestCase
         $this->assertCount(8, $user->recoveryCodes());
         // This session has entered a code, so it is not asked for another.
         $this->get('/admin/two-factor')->assertOk()->assertSee('Download Codes');
-        $this->post('/admin/two-factor/recovery-codes-download')->assertOk();
+        $this->post('/admin/two-factor/recovery-codes-download', ['current_password' => 'password'])->assertOk();
     }
 
     public function test_the_next_login_asks_for_a_code_after_setup()
@@ -241,7 +241,7 @@ class SetupTest extends TestCase
         $this->confirm($this->pendingCode());
 
         $this->assertCount(8, $this->user->fresh()->recoveryCodes());
-        $codes = $this->post('/admin/two-factor/recovery-codes-download')->assertOk()->streamedContent();
+        $codes = $this->post('/admin/two-factor/recovery-codes-download', ['current_password' => 'password'])->assertOk()->streamedContent();
         $this->assertSame($this->user->fresh()->recoveryCodes(), explode(PHP_EOL, trim($codes)));
     }
 

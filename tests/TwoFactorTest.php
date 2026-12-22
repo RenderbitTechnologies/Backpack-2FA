@@ -345,7 +345,7 @@ class TwoFactorTest extends TestCase
         $this->get('/admin/dashboard');
         $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
 
-        $this->post('/admin/two-factor/disable');
+        $this->post('/admin/two-factor/disable', ['current_password' => 'password']);
 
         $this->assertNull($user->fresh()->two_factor_secret);
     }
@@ -450,7 +450,7 @@ class TwoFactorTest extends TestCase
     {
         $this->startVerifiedSession($this->userWithTwoFactor());
 
-        $response = $this->post('/admin/two-factor/recovery-codes-download')
+        $response = $this->post('/admin/two-factor/recovery-codes-download', ['current_password' => 'password'])
             ->assertOk()
             ->assertDownload('recovery-codes.txt');
 
@@ -471,7 +471,7 @@ class TwoFactorTest extends TestCase
         $user = $this->userWithTwoFactor();
         $this->startVerifiedSession($user);
 
-        $this->post('/admin/two-factor/recovery-codes')
+        $this->post('/admin/two-factor/recovery-codes', ['current_password' => 'password'])
             ->assertRedirect()
             ->assertSessionHas('status', 'Recovery codes regenerated.');
 

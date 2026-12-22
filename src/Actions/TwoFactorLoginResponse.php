@@ -11,6 +11,9 @@ class TwoFactorLoginResponse implements TwoFactorLoginResponseContract
     {
         // Mark as verified
         TwoFactorVerification::store($request, backpack_user());
-        return redirect()->intended(backpack_url('dashboard'));
+
+        return $request->expectsJson()
+            ? response()->noContent()
+            : redirect()->intended(backpack_url('dashboard'));
     }
 }
