@@ -2,9 +2,8 @@
     "name": "renderbit/backpack-2fa",
     "type": "library",
     "description": "2FA integration for Laravel Backpack using Fortify",
-    "version": "1.5.1",
     "keywords": ["backpack", "totp", "laravel", "fortify", "two-factor-authentication", "auth", "2FA"],
-    "homepage": "https://github.com/renderbit/backpack-2fa",
+    "homepage": "https://github.com/RenderbitTechnologies/Backpack-2FA",
     "license": "MIT",
     "support": {
         "issues": "https://github.com/RenderbitTechnologies/backpack-2fa/issues",
@@ -12,16 +11,17 @@
     },
     "require": {
         "php": "^8.2",
-        "illuminate/support": "^10.0 || ^11.0 || ^12.0",
-        "backpack/crud": "^6.0",
-        "pragmarx/google2fa-qrcode": "^2.0",
-        "laravel/fortify": "^1.31"
+        "illuminate/support": "^10.0 || ^11.0 || ^12.0 || ^13.0",
+        "backpack/crud": "^6.0 || ^7.0",
+        "bacon/bacon-qr-code": "^3.0",
+        "laravel/fortify": "^1.31",
+        "pragmarx/google2fa": "^8.0 || ^9.0"
     },
     "require-dev": {
-        "backpack/theme-coreuiv2": "^1.2",
+        "backpack/theme-coreuiv2": "^1.2 || ^2.0",
         "backpack/theme-coreuiv4": "^1.1",
         "backpack/theme-tabler": "^1.2 || ^2.0",
-        "orchestra/testbench": "^8.0 || ^9.0 || ^10.0",
+        "orchestra/testbench": "^8.0 || ^9.0 || ^10.0 || ^11.0",
         "phpunit/phpunit": "^10.5 || ^11.0"
     },
     "autoload": {
