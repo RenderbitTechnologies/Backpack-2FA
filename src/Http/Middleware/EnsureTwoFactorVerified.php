@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Renderbit\Backpack2fa\Listeners\RecordRememberChoice;
 use Illuminate\Http\Request;
+use Renderbit\Backpack2fa\TwoFactorRequirement;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class EnsureTwoFactorVerified
@@ -18,6 +19,10 @@ class EnsureTwoFactorVerified
         if (!$user) {
             // Laravel turns this into a 401 for JSON, and a redirect for a page.
             throw new AuthenticationException(redirectTo: backpack_url('login'));
+        }
+
+        if (TwoFactorRequirement::blocks($request, $user)) {
+            return TwoFactorRequirement::response($request);
         }
 
         if (!$user->two_factor_secret || TwoFactorVerification::covers($request, $user)) {
