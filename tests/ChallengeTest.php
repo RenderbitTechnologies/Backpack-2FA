@@ -130,7 +130,7 @@ class ChallengeTest extends TestCase
         $this->post('/admin/two-factor-challenge', ['code' => $this->currentCode()]);
         $user->forceFill(['two_factor_recovery_codes' => null])->save();
 
-        $response = $this->post(route('admin.twofactor.download'))
+        $response = $this->post(route('admin.twofactor.download'), ['current_password' => 'password'])
             ->assertOk()
             ->assertDownload('recovery-codes.txt');
 
