@@ -26,21 +26,23 @@ Route::group([
     Route::post('setup-two-factor/confirm', [TwoFactorProfileController::class, 'confirmSetup'])->name('two-factor.setup.confirm');
 });
 
-// Only drops the unfinished setup from the session.
-Route::post('two-factor/cancel', [TwoFactorProfileController::class, 'cancelSetup'])
-    ->middleware(config('backpack.base.web_middleware', 'web'))
-    ->name('twofactor.cancel');
-
-// The challenge view posts here.
-Route::post('two-factor-challenge', [BackpackTwoFactorController::class, 'store'])
-    ->middleware(array_merge((array) config('backpack.base.web_middleware', 'web'), ['throttle:two-factor']))
-    ->name('two-factor.login.store');
+// The old paths, for apps with published views. They are not under the admin
+// prefix, so a route of the app can replace them. They come before the routes
+// below, which must win when the prefix is empty and the paths are the same.
+Route::group([
+    'middleware' => config('backpack.base.web_middleware', 'web'),
+], function () {
+    Route::post('two-factor/cancel', [TwoFactorProfileController::class, 'cancelSetup']);
+    Route::post('two-factor-challenge', [BackpackTwoFactorController::class, 'store'])->middleware('throttle:two-factor')->name('two-factor.login.store');
+});
 
 // Fortify’s login challenge routes also need the Backpack guard and web middleware
 Route::group([
     'prefix' => $prefix,
     'middleware' => config('backpack.base.web_middleware', 'web'),
 ], function () {
+    // Only drops the unfinished setup from the session.
+    Route::post('two-factor/cancel', [TwoFactorProfileController::class, 'cancelSetup'])->name('twofactor.cancel');
     Route::get('two-factor-challenge', [BackpackTwoFactorController::class, 'create'])->name('two-factor.login');
     Route::post('two-factor-challenge', [BackpackTwoFactorController::class, 'store'])->middleware('throttle:two-factor')->name('two-factor.store');
 });
