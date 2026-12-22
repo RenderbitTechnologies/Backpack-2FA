@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d05962044ee3491ad4101ca6343f84e8",
+    "content-hash": "291c640f986f48a3f39baaa7752209f0",
     "packages": [
         {
             "name": "backpack/basset",
