@@ -9,16 +9,26 @@ class EnsureTwoFactorVerified
 {
     public function handle(Request $request, Closure $next)
     {
-        $user = backpack_auth()->user();
+        $guard = backpack_auth();
+        $user = $guard->user();
 
         if (!$user) {
             return redirect(backpack_url('login'));
         }
 
-        if ($user->two_factor_secret && !session()->get('auth.two_factor_verified')) {
-            return redirect()->route('two-factor.login');
+        if (!$user->two_factor_secret || $request->session()->get('auth.two_factor_verified')) {
+            return $next($request);
         }
 
-        return $next($request);
+        // Only the password was checked, or the user came in through a password
+        // reset or a "remember me" cookie. Turn the session into a pending
+        // login, because the challenge needs a "login.id" to open.
+        $request->session()->put([
+            'login.id' => $user->getAuthIdentifier(),
+            'login.remember' => $guard->viaRemember(),
+        ]);
+        $guard->logoutCurrentDevice();
+
+        return redirect()->route('two-factor.login');
     }
 }

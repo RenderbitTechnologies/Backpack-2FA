@@ -24,7 +24,15 @@ Route::group([
     Route::get('setup-two-factor', [TwoFactorProfileController::class, 'setupTwoFactorAuthentication'])->name('two-factor.setup');    
 });
 
-Route::get('two-factor/cancel', [TwoFactorProfileController::class, 'cancel2faFlow'])->name('twofactor.cancel');
+// The cancel action needs the session, to know which setup to cancel.
+Route::get('two-factor/cancel', [TwoFactorProfileController::class, 'cancel2faFlow'])
+    ->middleware(config('backpack.base.web_middleware', 'web'))
+    ->name('twofactor.cancel');
+
+// The challenge view posts here.
+Route::post('two-factor-challenge', [BackpackTwoFactorController::class, 'store'])
+    ->middleware(array_merge((array) config('backpack.base.web_middleware', 'web'), ['throttle:two-factor']))
+    ->name('two-factor.login.store');
 
 // Fortify’s login challenge routes also need the Backpack guard and web middleware
 Route::group([
@@ -32,5 +40,5 @@ Route::group([
     'middleware' => config('backpack.base.web_middleware', 'web'),
 ], function () {
     Route::get('two-factor-challenge', [BackpackTwoFactorController::class, 'create'])->name('two-factor.login');
-    Route::post('two-factor-challenge', [BackpackTwoFactorController::class, 'store'])->name('two-factor.store');
+    Route::post('two-factor-challenge', [BackpackTwoFactorController::class, 'store'])->middleware('throttle:two-factor')->name('two-factor.store');
 });

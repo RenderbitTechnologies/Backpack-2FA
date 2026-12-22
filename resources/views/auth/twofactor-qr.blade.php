@@ -54,7 +54,7 @@
         </div>
         <div class="d-flex align-items-center gap-2">
             <!-- Cancel / Disable 2FA -->
-            <form method="GET" action="{{ route('twofactor.cancel', ['param' => backpack_user()->id]) }}">
+            <form method="GET" action="{{ route('twofactor.cancel') }}">
                 @csrf
                 <button type="submit" class="btn btn-danger">Cancel</button>
             </form>

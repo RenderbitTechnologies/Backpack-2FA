@@ -67,15 +67,21 @@ php artisan optimize:clear
 | `/admin/two-factor/disable` | POST | Disable 2FA for the logged-in user |
 | `/admin/two-factor/recovery-codes` | POST | Regenerate recovery codes |
 | `/admin/two-factor/recovery-codes-download` | POST | Download recovery codes as a `.txt` file |
-| `/admin/two-factor/cancel` | GET | Cancel the 2FA setup flow |
+| `/two-factor/cancel` | GET | Cancel a 2FA setup that the same session started and did not finish |
 | `/admin/two-factor-challenge` | GET | Display Fortify 2FA login challenge form |
 | `/admin/two-factor-challenge` | POST | Submit Fortify 2FA login challenge form |
+| `/two-factor-challenge` | POST | Same as above. The challenge view posts here |
 
 All `/admin` routes use the backpack guard and Backpack admin middleware automatically.
+
+The package turns off all of Fortify's own routes (`/login`, `/user/two-factor-authentication` and so on), because they accept a session that has only passed the password check. If your app used one of them, define it in your app behind the `twofactor` middleware.
+
+A user gets five code attempts a minute. To change this, define your own `two-factor` rate limiter.
 
 ## Middleware
 
 - `twofactor` → Ensures that users have verified 2FA before accessing protected routes.
+- The package also adds it to Backpack's `admin` middleware group, so it covers Backpack's dashboard and account pages.
 - Example usage:
 ```php
 Route::group([
@@ -92,6 +98,13 @@ Route::group([
 - Publish configs & views
 - Clear caches
 - Done — routes, controllers, and middleware are ready out-of-the-box.
+
+## Tests
+
+```bash
+composer install
+vendor/bin/phpunit
+```
 
 ## License
 
