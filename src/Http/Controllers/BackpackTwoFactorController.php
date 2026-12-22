@@ -5,8 +5,10 @@ namespace Renderbit\Backpack2fa\Http\Controllers;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Laravel\Fortify\Contracts\TwoFactorChallengeViewResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
+use Laravel\Fortify\Events\TwoFactorAuthenticationFailed;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 
@@ -61,6 +63,19 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
             throw ValidationException::withMessages([
                 'code' => "Too many attempts. Please try again in {$minutes} ".str('minute')->plural($minutes).'.',
             ])->status(429)->redirectTo(route('two-factor.login'));
+        }
+
+        $user = $request->challengedUser();
+
+        // Older Fortify versions fail to decrypt recovery codes that are missing.
+        if (!$user->two_factor_recovery_codes && $request->filled('recovery_code')) {
+            if (!$request->filled('code')) {
+                event(new TwoFactorAuthenticationFailed($user));
+
+                return app(FailedTwoFactorLoginResponse::class)->toResponse($request);
+            }
+
+            $request->merge(['recovery_code' => null]);
         }
 
         $response = parent::store($request);

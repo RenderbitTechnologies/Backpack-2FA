@@ -137,6 +137,30 @@ class ChallengeTest extends TestCase
         $this->assertSame('', $response->streamedContent());
     }
 
+    #[DataProvider('challengeUris')]
+    public function test_a_recovery_code_is_wrong_and_counts_when_there_are_no_recovery_codes(string $uri)
+    {
+        $this->startChallenge()->forceFill(['two_factor_recovery_codes' => null])->save();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post($uri, ['recovery_code' => self::RECOVERY_CODE])
+                ->assertRedirect(route('two-factor.login'))
+                ->assertSessionHasErrors('recovery_code');
+        }
+
+        $this->post($uri, ['code' => $this->currentCode()])
+            ->assertSessionHasErrors(['code' => 'Too many attempts. Please try again in 15 minutes.']);
+        $this->assertNotLoggedIn();
+    }
+
+    public function test_a_code_works_next_to_a_recovery_code_when_there_are_no_recovery_codes()
+    {
+        $this->startChallenge()->forceFill(['two_factor_recovery_codes' => null])->save();
+
+        $this->post('/admin/two-factor-challenge', ['code' => $this->currentCode(), 'recovery_code' => 'wrong'])
+            ->assertRedirect(backpack_url('dashboard'));
+    }
+
     // #11
 
     public function test_the_challenge_opens_without_backpacks_auth_routes()

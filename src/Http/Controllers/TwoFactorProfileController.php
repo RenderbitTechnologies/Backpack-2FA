@@ -57,7 +57,8 @@ class TwoFactorProfileController extends Controller
             return redirect()->back()->with('error', '2FA is not enabled.');
         }
 
-        $codes = $user->recoveryCodes() ?? [];
+        // Older Fortify versions fail to decrypt recovery codes that are missing.
+        $codes = $user->two_factor_recovery_codes ? $user->recoveryCodes() : [];
 
         return response()->streamDownload(function () use ($codes) {
             foreach ($codes as $code) {
