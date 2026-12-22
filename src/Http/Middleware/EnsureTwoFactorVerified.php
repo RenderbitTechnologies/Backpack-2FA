@@ -4,8 +4,8 @@ namespace Renderbit\Backpack2fa\Http\Middleware;
 
 use Closure;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Http\Request;
 use Renderbit\Backpack2fa\Listeners\RecordRememberChoice;
+use Illuminate\Http\Request;
 use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class EnsureTwoFactorVerified

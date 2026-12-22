@@ -196,18 +196,29 @@ class LoginFlowTest extends TestCase
         $this->get('/admin/dashboard')->assertOk();
     }
 
-    public function test_json_requests_are_locked_after_too_many_wrong_codes()
+    #[DataProvider('jsonHeaders')]
+    public function test_a_wrong_code_gets_a_422_until_the_lock_gives_a_429(array $headers)
     {
         $this->logIn($this->user());
-        $this->get('/admin/dashboard', self::JSON);
+        $this->get('/admin/dashboard', $headers);
 
-        foreach (range(1, 5) as $attempt) {
-            $this->post('/admin/two-factor-challenge', ['code' => 'wrong'], self::JSON)
+        foreach (['code', 'recovery_code', 'code', 'recovery_code', 'code'] as $field) {
+            $this->post('/admin/two-factor-challenge', [$field => 'wrong'], $headers)
                 ->assertUnprocessable()
-                ->assertJsonValidationErrors('code');
+                ->assertJsonValidationErrors($field);
         }
 
-        $this->submitCode(self::JSON)->assertTooManyRequests();
+        $this->submitCode($headers)->assertTooManyRequests();
         $this->get('/admin/dashboard')->assertRedirect(backpack_url('login'));
+    }
+
+    public function test_a_wrong_code_on_the_page_still_goes_back_to_the_challenge()
+    {
+        $this->logIn($this->user());
+        $this->get('/admin/dashboard');
+
+        $this->post('/admin/two-factor-challenge', ['code' => 'wrong'])
+            ->assertRedirect(route('two-factor.login'))
+            ->assertSessionHasErrors('code');
     }
 }
