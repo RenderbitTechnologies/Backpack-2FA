@@ -34,7 +34,7 @@
                                             <p class="text-muted text-center mb-4">Please enter your authentication code
                                                 to continue.</p>
 
-                                            <form method="POST" action="{{ url('two-factor-challenge') }}"
+                                            <form method="POST" action="{{ route('two-factor.store') }}"
                                                   autocomplete="off" novalidate>
                                                 @csrf
 
@@ -102,7 +102,7 @@
                                                 </div>
                                             </form>
                                             <div class="text-center mt-3">
-                                                    <a href="{{ route('backpack.auth.logout') }}" class="text-muted small">
+                                                    <a href="{{ backpack_url('logout') }}" class="text-muted small">
                                                         <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
                                                     </a>
                                             </div>

@@ -27,7 +27,7 @@ class TwoFactorProfileController extends Controller
         $user = backpack_user();
 
         if (!$user) {
-            return redirect()->route('backpack.auth.login');
+            return redirect(backpack_url('login'));
         }
 
         return view('backpack-2fa::auth.twofactor', [
@@ -60,7 +60,8 @@ class TwoFactorProfileController extends Controller
         $user = backpack_user();
         $this->requireTwoFactorAndPassword($request, $user);
 
-        $codes = json_decode(Fortify::currentEncrypter()->decrypt($user->two_factor_recovery_codes ?? ''), true) ?? [];
+        // Older Fortify versions fail to decrypt recovery codes that are missing.
+        $codes = $user->two_factor_recovery_codes ? $user->recoveryCodes() : [];
 
         return response()->streamDownload(function () use ($codes) {
             foreach ($codes as $code) {
