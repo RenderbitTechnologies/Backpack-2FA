@@ -131,6 +131,8 @@ composer install
 vendor/bin/phpunit
 ```
 
+GitHub Actions runs them on every pull request, on each supported PHP and Laravel version.
+
 ## License
 
 MIT License © 2025 Renderbit Technologies

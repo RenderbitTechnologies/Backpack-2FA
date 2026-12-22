@@ -1,0 +1,74 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}, Laravel ${{ matrix.laravel }}, ${{ matrix.versions }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+        laravel: ['10', '11', '12']
+        versions: [highest]
+        exclude:
+          # Laravel 10 supports PHP up to 8.3, and Laravel 11 up to 8.4.
+          - { php: '8.4', laravel: '10' }
+          - { php: '8.5', laravel: '10' }
+          - { php: '8.5', laravel: '11' }
+        include:
+          - { php: '8.2', laravel: '10', versions: lowest }
+          - { php: '8.2', laravel: '11', versions: lowest }
+          - { php: '8.2', laravel: '12', versions: lowest }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      # Composer refuses versions with known security holes, which rules out
+      # Laravel 10 and 11. The package still supports them, so test them anyway.
+      - name: Install dependencies
+        run: >
+          composer update --no-interaction --no-progress --no-blocking
+          --with "laravel/framework:^${{ matrix.laravel }}.0"
+          ${{ matrix.versions == 'lowest' && '--prefer-lowest' || '' }}
+
+      - name: Run tests
+        run: vendor/bin/phpunit
+
+  composer:
+    name: Composer checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Check composer.json and composer.lock
+        run: composer validate
+
+      - name: Check the locked versions for security holes
+        run: composer audit --locked

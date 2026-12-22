@@ -438,4 +438,52 @@ class TwoFactorTest extends TestCase
 
         $this->assertTwoFactorUnchanged($user);
     }
+
+    private function startVerifiedSession(User $user): void
+    {
+        $this->startChallenge($user);
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
+        $this->get('/admin/two-factor')->assertOk();
+    }
+
+    public function test_recovery_codes_can_be_downloaded()
+    {
+        $this->startVerifiedSession($this->userWithTwoFactor());
+
+        $response = $this->post('/admin/two-factor/recovery-codes-download')
+            ->assertOk()
+            ->assertDownload('recovery-codes.txt');
+
+        $this->assertSame(self::RECOVERY_CODE.PHP_EOL, $response->streamedContent());
+    }
+
+    public function test_recovery_codes_cannot_be_downloaded_without_two_factor()
+    {
+        $this->logIn($this->user());
+
+        $this->post('/admin/two-factor/recovery-codes-download')
+            ->assertRedirect()
+            ->assertSessionHas('error', '2FA is not enabled.');
+    }
+
+    public function test_new_recovery_codes_replace_the_old_ones()
+    {
+        $user = $this->userWithTwoFactor();
+        $this->startVerifiedSession($user);
+
+        $this->post('/admin/two-factor/recovery-codes')
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Recovery codes regenerated.');
+
+        $codes = $user->fresh()->recoveryCodes();
+        $this->assertCount(8, array_unique($codes));
+        $this->assertNotContains(self::RECOVERY_CODE, $codes);
+
+        $this->post('/admin/logout');
+        $this->startChallenge($user);
+        $this->post('/two-factor-challenge', ['recovery_code' => self::RECOVERY_CODE])
+            ->assertSessionHasErrors('recovery_code');
+        $this->post('/two-factor-challenge', ['recovery_code' => $codes[0]]);
+        $this->get('/admin/dashboard')->assertOk();
+    }
 }
