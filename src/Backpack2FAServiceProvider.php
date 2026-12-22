@@ -22,6 +22,10 @@ class Backpack2FAServiceProvider extends ServiceProvider
 {
     public function boot()
     {
+        // Fortify must look users up where Backpack does. Set here and not in
+        // register(), because Backpack loads its own config while booting.
+        config(['fortify.guard' => backpack_guard_name()]);
+
         $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'backpack-2fa');
 
@@ -68,8 +72,6 @@ class Backpack2FAServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/backpack-2fa.php', 'backpack-2fa');
         $this->mergeConfigFrom(__DIR__.'/../config/fortify.php', 'fortify');
-
-        config(['fortify.guard' => 'backpack']);
 
         // Fortify's routes accept a session that has only passed the password
         // check. routes/web.php defines the ones that the package needs.

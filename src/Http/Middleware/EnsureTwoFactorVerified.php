@@ -4,6 +4,7 @@ namespace Renderbit\Backpack2fa\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class EnsureTwoFactorVerified
 {
@@ -16,7 +17,7 @@ class EnsureTwoFactorVerified
             return redirect(backpack_url('login'));
         }
 
-        if (!$user->two_factor_secret || $request->session()->get('auth.two_factor_verified')) {
+        if (!$user->two_factor_secret || TwoFactorVerification::covers($request, $user)) {
             return $next($request);
         }
 

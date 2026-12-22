@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Illuminate\Routing\Controller;
 use PragmaRX\Google2FA\Google2FA;
+use Renderbit\Backpack2fa\TwoFactorVerification;
 
 class TwoFactorProfileController extends Controller
 {
@@ -117,7 +118,7 @@ class TwoFactorProfileController extends Controller
         ]);
 
         // The new secret needs a code of its own.
-        $request->session()->forget('auth.two_factor_verified');
+        TwoFactorVerification::forget($request);
     }
 
     public function regenerateRecoveryCodes(Request $request)
@@ -168,13 +169,28 @@ class TwoFactorProfileController extends Controller
         }, 'recovery-codes.txt');
     }
 
+    /** Only shows a button: a link must not be able to start a setup. */
+    public function showSetup()
+    {
+        if (backpack_user()->two_factor_secret) {
+            return $this->alreadyEnabled();
+        }
+
+        return view('backpack-2fa::auth.twofactor-setup');
+    }
+
+    private function alreadyEnabled()
+    {
+        return redirect()->route('admin.twofactor.index')->with('status', '2FA is already enabled.');
+    }
+
     public function setupTwoFactorAuthentication(Request $request, TwoFactorAuthenticationProvider $provider)
     {
         $user = backpack_user();
         $userID = $user->id;
 
         if ($user->two_factor_secret) {
-            return redirect()->back()->with('status', '2FA is already enabled.');
+            return $this->alreadyEnabled();
         }
 
         $user->forceFill([

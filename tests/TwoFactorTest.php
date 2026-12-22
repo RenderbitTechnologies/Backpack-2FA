@@ -159,7 +159,8 @@ class TwoFactorTest extends TestCase
             'update account' => ['POST', '/admin/edit-account-info'],
             'change password' => ['POST', '/admin/change-password'],
             '2FA settings' => ['GET', '/admin/two-factor'],
-            'set up 2FA' => ['GET', '/admin/setup-two-factor'],
+            '2FA setup page' => ['GET', '/admin/setup-two-factor'],
+            'set up 2FA' => ['POST', '/admin/setup-two-factor'],
             'enable 2FA' => ['POST', '/admin/two-factor/enable'],
             'disable 2FA' => ['POST', '/admin/two-factor/disable'],
             'replace recovery codes' => ['POST', '/admin/two-factor/recovery-codes'],
@@ -378,7 +379,7 @@ class TwoFactorTest extends TestCase
         $user = $this->user();
         $other = $this->userWithTwoFactor();
         $this->logIn($user);
-        $this->get(route('two-factor.setup'))->assertRedirect(route('two-factor.login'));
+        $this->post(route('two-factor.setup'))->assertRedirect(route('two-factor.login'));
         $this->get(route('two-factor.login'))->assertOk()->assertSee('Two-Factor Setup');
 
         $this->post('/two-factor/cancel', ['param' => $other->id])->assertRedirect();
@@ -392,7 +393,7 @@ class TwoFactorTest extends TestCase
     {
         $user = $this->user();
         $this->logIn($user);
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
         $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
 
         $this->post('/two-factor/cancel', ['param' => $user->id]);
@@ -404,7 +405,7 @@ class TwoFactorTest extends TestCase
     {
         $user = $this->user();
         $this->logIn($user);
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
         $user->forceFill(['two_factor_secret' => encrypt('NEWSECRETNEWSECR')])->save();
 
         $this->post('/two-factor/cancel');
@@ -416,7 +417,7 @@ class TwoFactorTest extends TestCase
     {
         $user = $this->user();
         $this->logIn($user);
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
         $staleSession = session()->all();
         $user->refresh();
 
@@ -435,7 +436,7 @@ class TwoFactorTest extends TestCase
     {
         $first = $this->user();
         $this->logIn($first);
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
         $first->refresh();
         $this->startChallenge($this->userWithTwoFactor());
 
@@ -449,7 +450,7 @@ class TwoFactorTest extends TestCase
         $user = $this->user();
         $user->forceFill(['two_factor_confirmed_at' => now()])->save();
         $this->logIn($user);
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
 
         $this->post('/two-factor/cancel');
 
@@ -465,7 +466,7 @@ class TwoFactorTest extends TestCase
     {
         $user = $this->user();
         $this->logIn($user);
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
         $user->refresh();
         // Laravel skips the CSRF check while the environment is "testing".
         $this->app['env'] = 'local';
@@ -478,7 +479,7 @@ class TwoFactorTest extends TestCase
     public function test_the_setup_page_shows_the_qr_code_on_small_screens_and_cancels_by_post()
     {
         $this->logIn($this->user());
-        $this->get(route('two-factor.setup'));
+        $this->post(route('two-factor.setup'));
 
         $page = $this->xpath($this->get(route('two-factor.login'))->assertOk());
 
@@ -520,5 +521,69 @@ class TwoFactorTest extends TestCase
         $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
 
         $this->get('/admin/two-factor')->assertOk();
+    }
+
+    public function test_a_session_verified_for_one_user_is_not_verified_for_the_next()
+    {
+        $first = $this->userWithTwoFactor();
+        $this->startChallenge($first);
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($first)]);
+        $this->get('/admin/dashboard')->assertOk();
+        // Ends the login but keeps the session, unlike Backpack's logout.
+        $first->delete();
+        $this->get('/admin/dashboard')->assertRedirect(backpack_url('login'));
+
+        $this->logIn($this->userWithTwoFactor());
+
+        $this->get('/admin/dashboard')->assertRedirect(route('two-factor.login'));
+    }
+
+    public function test_a_new_secret_needs_a_code_in_sessions_that_were_already_verified()
+    {
+        $user = $this->userWithTwoFactor();
+        $this->startChallenge($user);
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
+        $this->get('/admin/dashboard')->assertOk();
+
+        $user->forceFill(['two_factor_secret' => encrypt('NEWSECRETNEWSECR')])->save();
+
+        $this->get('/admin/dashboard')->assertRedirect(route('two-factor.login'));
+    }
+
+    public function test_opening_the_setup_page_changes_nothing()
+    {
+        $user = $this->user();
+        $this->logIn($user);
+
+        $page = $this->xpath($this->get(route('two-factor.setup'))->assertOk());
+
+        $form = '//form[@method="POST" and @action="'.route('two-factor.setup').'"]//input[@name="_token"]';
+        $this->assertCount(1, $page->query($form));
+        $this->assertNull($user->fresh()->two_factor_secret);
+        $this->get('/admin/dashboard')->assertOk();
+    }
+
+    public function test_starting_setup_requires_a_csrf_token()
+    {
+        $user = $this->user();
+        $this->logIn($user);
+        // Laravel skips the CSRF check while the environment is "testing".
+        $this->app['env'] = 'local';
+
+        $this->post(route('two-factor.setup'))->assertStatus(419);
+
+        $this->assertNull($user->fresh()->two_factor_secret);
+    }
+
+    public function test_setup_leaves_two_factor_that_is_already_on_alone()
+    {
+        $user = $this->userWithTwoFactor();
+        $this->startChallenge($user);
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
+
+        $this->get(route('two-factor.setup'))->assertRedirect(route('admin.twofactor.index'));
+        $this->post(route('two-factor.setup'))->assertRedirect(route('admin.twofactor.index'));
+
+        $this->assertTwoFactorUnchanged($user);
     }
 }
