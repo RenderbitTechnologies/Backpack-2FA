@@ -36,7 +36,9 @@ php artisan vendor:publish --provider="Renderbit\Backpack2fa\Backpack2FAServiceP
 php artisan vendor:publish --provider="Renderbit\Backpack2fa\Backpack2FAServiceProvider" --tag=views
 ```
 
-3. Verify your backpack guard is set in `config/auth.php`:
+3. Check which model your admins log in with. Backpack adds a `backpack` guard that uses the model in `user_model_fqn` in `config/backpack/base.php`. By default, that is the model of the `users` provider.
+
+If you define the guard yourself in `config/auth.php`, Backpack uses yours. Its provider must use your admin model:
 
 ```php
 'guards' => [
@@ -47,15 +49,64 @@ php artisan vendor:publish --provider="Renderbit\Backpack2fa\Backpack2FAServiceP
 ],
 ```
 
-4. Add the `TwoFactorAuthenticatable` trait from `Laravel\Fortify\TwoFactorAuthenticatable` to your authenticable model.
-
-5. Clear config cache:
+4. Publish Fortify's migrations. Skip steps 4 and 5 if your admin table already has the columns `two_factor_secret`, `two_factor_recovery_codes` and `two_factor_confirmed_at`.
 
 ```bash
-php artisan config:clear
-php artisan cache:clear
+php artisan vendor:publish --tag=fortify-migrations
+```
+
+This adds `..._add_two_factor_columns_to_users_table.php` to `database/migrations`. Recent Fortify versions, such as 1.45, also add `..._create_passkeys_table.php`. This package does not use passkeys, so delete that file unless your app needs it.
+
+If your admins are not in the `users` table, see [Admins in another table](#admins-in-another-table) before you go on.
+
+5. Add the columns:
+
+```bash
+php artisan migrate
+```
+
+6. Add Fortify's trait to your admin model, and hide the secret and the recovery codes. Without the trait, recovery codes do not work at login. Without `$hidden`, the JSON of the model includes both fields, encrypted.
+
+```php
+use Laravel\Fortify\TwoFactorAuthenticatable;
+
+class User extends Authenticatable
+{
+    use TwoFactorAuthenticatable;
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+    ];
+}
+```
+
+Keep the traits and hidden fields that your model already has.
+
+7. Clear the caches:
+
+```bash
 php artisan optimize:clear
 ```
+
+8. Add the `twofactor` middleware to admin routes outside Backpack's `admin` middleware group. See [Middleware](#middleware).
+
+9. Log in and open `/admin/two-factor` to turn on 2FA. The package adds no menu item, so link to `route('admin.twofactor.index')` where you want one.
+
+### Admins in another table
+
+If your admins are in a table such as `admins`, with a model such as `App\Models\Admin`:
+
+- Set the model in `config/backpack/base.php`:
+
+```php
+'user_model_fqn' => App\Models\Admin::class,
+```
+
+- Before you run `php artisan migrate`, open the published `..._add_two_factor_columns_to_users_table.php` and change `users` to `admins` in both `Schema::table()` calls. The `admins` table must exist, or an earlier migration must create it.
+- Add the trait and the hidden fields to `Admin`, not `User`.
 
 ## Routes
 
@@ -107,6 +158,17 @@ The count is kept in the default cache store. If your app runs on more than one 
 
 - `twofactor` → Ensures that users have verified 2FA before accessing protected routes.
 - The package also adds it to Backpack's `admin` middleware group, so it covers Backpack's dashboard and account pages.
+- Routes outside that group need `twofactor` too. A route behind only `auth:backpack` lets in a user who has entered the password but not the code. If the route is for admins, use the `admin` group, which checks the login, the admin and the code:
+```php
+Route::get('reports', [ReportController::class, 'index'])
+    ->middleware(['web', 'admin']);
+```
+- If you keep `auth:backpack`, add `twofactor` after it: `['web', 'auth:backpack', 'twofactor']`. Laravel sends guests to a route named `login`. If your app has none, they get a 500 error (`Route [login] not defined`). In Laravel 11 and later, send them to Backpack's login page in `bootstrap/app.php`:
+```php
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->redirectGuestsTo(fn () => backpack_url('login'));
+})
+```
 - Example usage:
 ```php
 Route::group([
@@ -120,9 +182,11 @@ Route::group([
 ## Summary - Package Installation in New Projects
 
 - `composer require renderbit/backpack-2fa`
-- Publish configs & views
+- Publish configs & views (optional)
+- Publish Fortify's migrations, point them at your admin table and run them
+- Add the trait and the hidden fields to your admin model
 - Clear caches
-- Done — routes, controllers, and middleware are ready out-of-the-box.
+- Add `twofactor` to admin routes outside Backpack's `admin` group
 
 ## Tests
 
