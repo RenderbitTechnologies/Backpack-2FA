@@ -24,6 +24,8 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
             throw new HttpResponseException(redirect(backpack_url('login')));
         }
 
+        $this->ensureTwoFactorIsOn($request);
+
         return parent::create($request);
     }
 
@@ -33,6 +35,18 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
 
         if (!$userId) {
             return parent::store($request);
+        }
+
+        $this->ensureTwoFactorIsOn($request);
+
+        // Many apps show the code as "123 456".
+        $request->merge(['code' => preg_replace('/\s+/', '', $request->string('code')->toString())]);
+
+        // Nothing to check, so this is not an attempt.
+        if (!$request->filled('code') && !$request->filled('recovery_code')) {
+            throw ValidationException::withMessages([
+                'code' => __('Enter an authentication code or a recovery code.'),
+            ])->redirectTo(route('two-factor.login'));
         }
 
         // Counted per user: a new session or IP address must not reset it.
@@ -58,5 +72,18 @@ class BackpackTwoFactorController extends TwoFactorAuthenticatedSessionControlle
         }
 
         return $response;
+    }
+
+    /**
+     * 2FA can be turned off while a session waits for a code. There is no secret
+     * to check a code against then, so the user has to log in again.
+     */
+    private function ensureTwoFactorIsOn(TwoFactorLoginRequest $request): void
+    {
+        if (!$request->challengedUser()->two_factor_secret) {
+            $request->session()->forget(['login.id', 'login.remember']);
+
+            throw new HttpResponseException(redirect(backpack_url('login')));
+        }
     }
 }
