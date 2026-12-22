@@ -2,7 +2,9 @@
 
 namespace Renderbit\Backpack2fa\Tests;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Fortify;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -49,6 +51,33 @@ class TwoFactorTest extends TestCase
     private function logIn(User $user): TestResponse
     {
         return $this->post('/admin/login', ['email' => $user->email, 'password' => 'password']);
+    }
+
+    /** Logs in with a password and opens the challenge. */
+    private function startChallenge(User $user): void
+    {
+        $this->logIn($user);
+        $this->get('/admin/dashboard')->assertRedirect(route('two-factor.login'));
+    }
+
+    private function submitWrongCodes(int $times): void
+    {
+        for ($i = 0; $i < $times; $i++) {
+            $this->post('/two-factor-challenge', ['code' => 'wrong'])->assertRedirect();
+        }
+    }
+
+    private function xpath(TestResponse $response): \DOMXPath
+    {
+        $document = new \DOMDocument();
+        @$document->loadHTML($response->getContent());
+
+        return new \DOMXPath($document);
+    }
+
+    private static function cancelForm(): string
+    {
+        return '//form[@method="POST" and @action="'.route('twofactor.cancel').'"]//input[@name="_token"]';
     }
 
     private function currentCode(User $user): string
@@ -199,18 +228,82 @@ class TwoFactorTest extends TestCase
     #[DataProvider('challengeUris')]
     public function test_code_attempts_are_limited_per_user(string $uri)
     {
-        $this->logIn($this->userWithTwoFactor());
+        $user = $this->userWithTwoFactor();
+        $this->logIn($user);
         $this->get('/admin/dashboard');
 
         foreach (range(1, 5) as $attempt) {
             $this->post($uri, ['code' => 'wrong'])->assertRedirect();
         }
-        $this->post($uri, ['code' => 'wrong'])->assertTooManyRequests();
+        $this->post($uri, ['code' => $this->currentCode($user)])
+            ->assertRedirect(route('two-factor.login'))
+            ->assertSessionHasErrors(['code' => 'Too many attempts. Please try again in 15 minutes.']);
+        $this->assertGuest('backpack');
 
         // Another user on the same network is not affected.
         $this->logIn($this->userWithTwoFactor());
         $this->get('/admin/dashboard');
         $this->post($uri, ['code' => 'wrong'])->assertRedirect();
+    }
+
+    public function test_a_new_session_and_ip_address_do_not_reset_the_lock()
+    {
+        $user = $this->userWithTwoFactor();
+        $this->startChallenge($user);
+        $this->submitWrongCodes(5);
+
+        $this->flushSession();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+        $this->startChallenge($user);
+        $this->post('/two-factor-challenge', ['recovery_code' => self::RECOVERY_CODE]);
+
+        $this->get('/admin/dashboard')->assertRedirect(backpack_url('login'));
+    }
+
+    public function test_the_lock_ends()
+    {
+        $this->startChallenge($this->userWithTwoFactor());
+        $this->submitWrongCodes(6);
+
+        $this->travel(15 * 60 + 1)->seconds();
+        $this->post('/two-factor-challenge', ['recovery_code' => self::RECOVERY_CODE]);
+
+        $this->get('/admin/dashboard')->assertOk();
+    }
+
+    public function test_an_accepted_code_clears_earlier_wrong_codes()
+    {
+        $user = $this->userWithTwoFactor();
+        $this->startChallenge($user);
+        $this->submitWrongCodes(4);
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
+        $this->get('/admin/dashboard')->assertOk();
+        $this->post('/admin/logout');
+
+        $this->startChallenge($user);
+        $this->submitWrongCodes(4);
+        $this->post('/two-factor-challenge', ['recovery_code' => self::RECOVERY_CODE]);
+
+        $this->get('/admin/dashboard')->assertOk();
+    }
+
+    public function test_the_limit_can_be_configured()
+    {
+        config(['backpack-2fa.max_attempts' => 2, 'backpack-2fa.lock_minutes' => 1]);
+        $this->startChallenge($this->userWithTwoFactor());
+        $this->submitWrongCodes(2);
+
+        $this->post('/two-factor-challenge', ['code' => 'wrong'])
+            ->assertSessionHasErrors(['code' => 'Too many attempts. Please try again in 1 minute.']);
+    }
+
+    public function test_an_app_can_still_add_its_own_limiter()
+    {
+        RateLimiter::for('two-factor', fn () => Limit::perMinute(1));
+        $this->startChallenge($this->userWithTwoFactor());
+        $this->submitWrongCodes(1);
+
+        $this->post('/two-factor-challenge', ['code' => 'wrong'])->assertTooManyRequests();
     }
 
     public function test_the_challenge_without_a_pending_login_goes_to_the_admin_login()
@@ -249,7 +342,7 @@ class TwoFactorTest extends TestCase
     {
         $user = $this->userWithTwoFactor();
 
-        $this->get("/two-factor/cancel?param={$user->id}")->assertRedirect();
+        $this->post('/two-factor/cancel', ['param' => $user->id])->assertRedirect();
 
         $this->assertTwoFactorUnchanged($user);
     }
@@ -258,9 +351,9 @@ class TwoFactorTest extends TestCase
     {
         $user = $this->userWithTwoFactor();
         $this->logIn($user);
-        $this->get("/two-factor/cancel?param={$user->id}");
+        $this->post('/two-factor/cancel', ['param' => $user->id]);
         $this->get('/admin/dashboard');
-        $this->get("/two-factor/cancel?param={$user->id}");
+        $this->post('/two-factor/cancel', ['param' => $user->id]);
 
         $this->assertTwoFactorUnchanged($user);
     }
@@ -273,7 +366,7 @@ class TwoFactorTest extends TestCase
         $this->get(route('two-factor.setup'))->assertRedirect(route('two-factor.login'));
         $this->get(route('two-factor.login'))->assertOk()->assertSee('Two-Factor Setup');
 
-        $this->get("/two-factor/cancel?param={$other->id}")->assertRedirect();
+        $this->post('/two-factor/cancel', ['param' => $other->id])->assertRedirect();
 
         $this->assertNull($user->fresh()->two_factor_secret);
         $this->assertNull($user->fresh()->two_factor_recovery_codes);
@@ -287,7 +380,7 @@ class TwoFactorTest extends TestCase
         $this->get(route('two-factor.setup'));
         $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
 
-        $this->get("/two-factor/cancel?param={$user->id}");
+        $this->post('/two-factor/cancel', ['param' => $user->id]);
 
         $this->assertNotNull($user->fresh()->two_factor_secret);
     }
@@ -299,9 +392,94 @@ class TwoFactorTest extends TestCase
         $this->get(route('two-factor.setup'));
         $user->forceFill(['two_factor_secret' => encrypt('NEWSECRETNEWSECR')])->save();
 
-        $this->get('/two-factor/cancel');
+        $this->post('/two-factor/cancel');
 
         $this->assertNotNull($user->fresh()->two_factor_secret);
+    }
+
+    public function test_a_stale_setup_cannot_cancel_two_factor_confirmed_in_another_session()
+    {
+        $user = $this->user();
+        $this->logIn($user);
+        $this->get(route('two-factor.setup'));
+        $staleSession = session()->all();
+        $user->refresh();
+
+        $this->flushSession();
+        $this->startChallenge($user);
+        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
+        $this->get('/admin/dashboard')->assertOk();
+        $this->post('/admin/logout');
+
+        $this->withSession($staleSession)->post('/two-factor/cancel');
+
+        $this->assertSame($user->two_factor_secret, $user->fresh()->two_factor_secret);
+    }
+
+    public function test_a_setup_left_by_one_user_cannot_be_cancelled_by_the_next_user_of_the_browser()
+    {
+        $first = $this->user();
+        $this->logIn($first);
+        $this->get(route('two-factor.setup'));
+        $first->refresh();
+        $this->startChallenge($this->userWithTwoFactor());
+
+        $this->post('/two-factor/cancel');
+
+        $this->assertTwoFactorUnchanged($first);
+    }
+
+    public function test_a_new_setup_can_be_cancelled_after_earlier_two_factor_was_disabled()
+    {
+        $user = $this->user();
+        $user->forceFill(['two_factor_confirmed_at' => now()])->save();
+        $this->logIn($user);
+        $this->get(route('two-factor.setup'));
+
+        $this->post('/two-factor/cancel');
+
+        $this->assertNull($user->fresh()->two_factor_secret);
+    }
+
+    public function test_cancelling_is_not_possible_with_a_get_request()
+    {
+        $this->get('/two-factor/cancel')->assertMethodNotAllowed();
+    }
+
+    public function test_cancelling_requires_a_csrf_token()
+    {
+        $user = $this->user();
+        $this->logIn($user);
+        $this->get(route('two-factor.setup'));
+        $user->refresh();
+        // Laravel skips the CSRF check while the environment is "testing".
+        $this->app['env'] = 'local';
+
+        $this->post('/two-factor/cancel')->assertStatus(419);
+
+        $this->assertTwoFactorUnchanged($user);
+    }
+
+    public function test_the_setup_page_shows_the_qr_code_on_small_screens_and_cancels_by_post()
+    {
+        $this->logIn($this->user());
+        $this->get(route('two-factor.setup'));
+
+        $page = $this->xpath($this->get(route('two-factor.login'))->assertOk());
+
+        $card = '//h2[normalize-space()="Two-Factor Setup"]/ancestor::div[contains(@class, "card-body")]';
+        $this->assertCount(1, $page->query($card.'//*[local-name()="svg"]'));
+        $this->assertCount(0, $page->query($card.'/ancestor::*[contains(@class, "d-none")]'));
+        $this->assertCount(1, $page->query(self::cancelForm()));
+    }
+
+    public function test_the_settings_qr_page_cancels_by_post()
+    {
+        $this->logIn($this->user());
+
+        $page = $this->xpath($this->post('/admin/two-factor/enable')->assertOk());
+
+        $this->assertCount(1, $page->query(self::cancelForm()));
     }
 
     public function test_enabling_from_the_settings_page_can_be_cancelled()
@@ -311,7 +489,7 @@ class TwoFactorTest extends TestCase
         $this->post('/admin/two-factor/enable')->assertOk();
         $this->assertNotNull($user->fresh()->two_factor_secret);
 
-        $this->get('/two-factor/cancel')->assertRedirect(route('admin.twofactor.index'));
+        $this->post('/two-factor/cancel')->assertRedirect(route('admin.twofactor.index'));
 
         $this->assertNull($user->fresh()->two_factor_secret);
         $this->get('/admin/two-factor')->assertOk();

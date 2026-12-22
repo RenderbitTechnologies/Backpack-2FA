@@ -6,7 +6,7 @@
     <div class="page page-center">
         <div class="container container-normal py-4">
             <div class="row align-items-center g-4">
-                <div class="col-lg d-none d-lg-block">
+                <div @class(["col-lg", "d-none d-lg-block" => ! $qrCode])>
                     @if($qrCode)
                         <div class="card card-md">
                             <div class="pt-0">
@@ -149,10 +149,18 @@
                                                 </div>
                                             </form>
                                             <div class="text-center mt-3">
-                                                <a href="{{ $qrCode ? route('twofactor.cancel') : route('backpack.auth.logout') }}"
-                                                   class="text-muted small">
-                                                    <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
-                                                </a>
+                                                @if($qrCode)
+                                                    <form method="POST" action="{{ route('twofactor.cancel') }}">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-link p-0 text-muted small">
+                                                            <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
+                                                        </button>
+                                                    </form>
+                                                @else
+                                                    <a href="{{ route('backpack.auth.logout') }}" class="text-muted small">
+                                                        <i class="la la-sign-out-alt me-1"></i> {{ __('Back to Login') }}
+                                                    </a>
+                                                @endif
                                             </div>
                                         </div>
                                     </div>
