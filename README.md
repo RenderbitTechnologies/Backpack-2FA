@@ -158,10 +158,16 @@ The count is kept in the default cache store. If your app runs on more than one 
 
 - `twofactor` → Ensures that users have verified 2FA before accessing protected routes.
 - The package also adds it to Backpack's `admin` middleware group, so it covers Backpack's dashboard and account pages.
-- Routes outside that group need `twofactor` too. A route behind only `auth:backpack` lets in a user who has entered the password but not the code:
+- Routes outside that group need `twofactor` too. A route behind only `auth:backpack` lets in a user who has entered the password but not the code. If the route is for admins, use the `admin` group, which checks the login, the admin and the code:
 ```php
 Route::get('reports', [ReportController::class, 'index'])
-    ->middleware(['web', 'auth:backpack', 'twofactor']);
+    ->middleware(['web', 'admin']);
+```
+- If you keep `auth:backpack`, add `twofactor` after it: `['web', 'auth:backpack', 'twofactor']`. Laravel sends guests to a route named `login`. If your app has none, they get a 500 error (`Route [login] not defined`). In Laravel 11 and later, send them to Backpack's login page in `bootstrap/app.php`:
+```php
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->redirectGuestsTo(fn () => backpack_url('login'));
+})
 ```
 - Example usage:
 ```php
