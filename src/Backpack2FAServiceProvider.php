@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\App;
 use Laravel\Fortify\Contracts\FailedTwoFactorLoginResponse as FailedTwoFactorLoginResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorChallengeViewResponse as TwoFactorChallengeViewResponseContract;
 use Renderbit\Backpack2fa\Http\Middleware\EnsureTwoFactorVerified;
+use Renderbit\Backpack2fa\Http\Middleware\LimitAccountPasswordAttempts;
 use Renderbit\Backpack2fa\Listeners\ConfirmTwoFactorSetup;
 use Renderbit\Backpack2fa\Listeners\RecordRememberChoice;
 use Renderbit\Backpack2fa\Responses\BackpackTwoFactorChallengeViewResponse;
@@ -59,6 +60,7 @@ class Backpack2FAServiceProvider extends ServiceProvider
         $router->aliasMiddleware('twofactor', EnsureTwoFactorVerified::class);
         // Also covers Backpack's own dashboard and account routes.
         $router->pushMiddlewareToGroup(config('backpack.base.middleware_key', 'admin'), EnsureTwoFactorVerified::class);
+        $router->pushMiddlewareToGroup(config('backpack.base.middleware_key', 'admin'), LimitAccountPasswordAttempts::class);
 
         Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, ConfirmTwoFactorSetup::class);
         Event::listen(Login::class, RecordRememberChoice::class);
