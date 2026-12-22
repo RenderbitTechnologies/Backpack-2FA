@@ -4,6 +4,7 @@ namespace Renderbit\Backpack2fa\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use Laravel\Fortify\Fortify;
 use Illuminate\Routing\Controller;
 use PragmaRX\Google2FA\Google2FA;
 use Renderbit\Backpack2fa\TwoFactorVerification;
@@ -25,26 +26,6 @@ class TwoFactorProfileController extends Controller
         ]);
     }
 
-    public function enable(Request $request, TwoFactorAuthenticationProvider $provider)
-    {
-        $user = backpack_user();
-
-        if ($user->two_factor_secret) {
-            return redirect()->back()->with('status', '2FA is already enabled.');
-        }
-
-        $user->forceFill([
-            'two_factor_secret' => encrypt($provider->generateSecretKey()),
-            'two_factor_recovery_codes' => encrypt(json_encode(collect(range(1, 8))->map(fn() => str()->random(10))->all())),
-        ])->save();
-
-        $this->rememberPendingSetup($request, $user);
-
-        return view('backpack-2fa::auth.twofactor-qr', [
-            'qrCode' => $this->getQrCode($user),
-        ]);
-    }
-
     public function disable(Request $request)
     {
         $user = backpack_user();
@@ -57,99 +38,15 @@ class TwoFactorProfileController extends Controller
         return redirect()->back()->with('status', '2FA disabled successfully.');
     }
 
-    /**
-     * Cancels only a setup that this session started, and only until the user's
-     * first accepted code sets two_factor_confirmed_at.
-     */
-    public function cancel2faFlow(Request $request)
-    {
-        $cancelled = $this->removePendingSetup($request);
-
-        if (backpack_auth()->check()) {
-            return redirect()->route('admin.twofactor.index')->with(
-                'status',
-                $cancelled ? '2FA setup cancelled.' : 'There is no unfinished 2FA setup to cancel.'
-            );
-        }
-
-        if ($cancelled) {
-            $request->session()->forget(['login.id', 'login.remember']);
-        }
-
-        return redirect(backpack_url('login'));
-    }
-
-    private function removePendingSetup(Request $request): bool
-    {
-        $pending = $request->session()->pull(self::PENDING_SETUP);
-        // During the forced setup the user is logged out and known by login.id.
-        $userId = backpack_auth()->id() ?? $request->session()->get('login.id');
-
-        if (!$pending || $pending['user_id'] !== $userId) {
-            return false;
-        }
-
-        $user = config('backpack-2fa.user_model')::find($userId);
-
-        // Leave a later setup of the same user alone.
-        if (!$user || $user->two_factor_secret !== $pending['secret']) {
-            return false;
-        }
-
-        // Check again in the UPDATE, in case a code is accepted at the same time.
-        return $user->newQuery()
-            ->whereKey($userId)
-            ->where('two_factor_secret', $pending['secret'])
-            ->whereNull('two_factor_confirmed_at')
-            ->update([
-                'two_factor_secret' => null,
-                'two_factor_recovery_codes' => null,
-            ]) === 1;
-    }
-
-    protected function rememberPendingSetup(Request $request, $user)
-    {
-        // Left over if the user disabled an earlier 2FA setup.
-        $user->forceFill(['two_factor_confirmed_at' => null])->save();
-
-        $request->session()->put(self::PENDING_SETUP, [
-            'user_id' => $user->getAuthIdentifier(),
-            'secret' => $user->two_factor_secret,
-        ]);
-
-        // The new secret needs a code of its own.
-        TwoFactorVerification::forget($request);
-    }
-
     public function regenerateRecoveryCodes(Request $request)
     {
         $user = backpack_user();
 
         $user->forceFill([
-            'two_factor_recovery_codes' => encrypt(json_encode(collect(range(1, 8))->map(fn() => str()->random(10))->all())),
+            'two_factor_recovery_codes' => $this->newRecoveryCodes(),
         ])->save();
 
         return redirect()->back()->with('status', 'Recovery codes regenerated.');
-    }
-
-    protected function getQrCode($user)
-    {
-        $google2fa = new Google2FA();
-        $secret = decrypt($user->two_factor_secret);
-
-        $qrCodeUrl = $google2fa->getQRCodeUrl(
-            config('app.name'),
-            $user->email,
-            $secret
-        );
-
-        $renderer = new \BaconQrCode\Renderer\ImageRenderer(
-            new \BaconQrCode\Renderer\RendererStyle\RendererStyle(200),
-            new \BaconQrCode\Renderer\Image\SvgImageBackEnd()
-        );
-
-        $writer = new \BaconQrCode\Writer($renderer);
-        return $writer->writeString($qrCodeUrl);
     }
 
     public function downloadRecoveryCodes()
@@ -160,7 +57,7 @@ class TwoFactorProfileController extends Controller
             return redirect()->back()->with('error', '2FA is not enabled.');
         }
 
-        $codes = json_decode(decrypt($user->two_factor_recovery_codes ?? ''), true) ?? [];
+        $codes = json_decode(Fortify::currentEncrypter()->decrypt($user->two_factor_recovery_codes ?? ''), true) ?? [];
 
         return response()->streamDownload(function () use ($codes) {
             foreach ($codes as $code) {
@@ -169,14 +66,101 @@ class TwoFactorProfileController extends Controller
         }, 'recovery-codes.txt');
     }
 
-    /** Only shows a button: a link must not be able to start a setup. */
-    public function showSetup()
+    /** Shows the QR code of a pending setup, or a button that starts one. */
+    public function showSetup(Request $request)
     {
-        if (backpack_user()->two_factor_secret) {
+        $user = backpack_user();
+
+        if ($user->two_factor_secret) {
             return $this->alreadyEnabled();
         }
 
-        return view('backpack-2fa::auth.twofactor-setup');
+        $secret = $this->pendingSecret($request, $user);
+
+        return $secret
+            ? view('backpack-2fa::auth.twofactor-confirm', ['qrCode' => $this->getQrCode($user, $secret)])
+            : view('backpack-2fa::auth.twofactor-setup');
+    }
+
+    /**
+     * Keeps the new secret in the session only. The account changes once the
+     * user enters a code, so an unfinished setup cannot lock them out.
+     */
+    public function startSetup(Request $request, TwoFactorAuthenticationProvider $provider)
+    {
+        $user = backpack_user();
+
+        if ($user->two_factor_secret) {
+            return $this->alreadyEnabled();
+        }
+
+        // Keep a secret that the user may have scanned already.
+        if (!$this->pendingSecret($request, $user)) {
+            $request->session()->put(self::PENDING_SETUP, [
+                'user_id' => (string) $user->getAuthIdentifier(),
+                'secret' => Fortify::currentEncrypter()->encrypt($provider->generateSecretKey()),
+            ]);
+        }
+
+        return redirect()->route('two-factor.setup');
+    }
+
+    public function confirmSetup(Request $request, TwoFactorAuthenticationProvider $provider)
+    {
+        $user = backpack_user();
+
+        if ($user->two_factor_secret) {
+            return $this->alreadyEnabled();
+        }
+
+        $secret = $this->pendingSecret($request, $user);
+
+        if (!$secret) {
+            return redirect()->route('two-factor.setup');
+        }
+
+        // Many apps show the code as "123 456".
+        $code = preg_replace('/\s+/', '', $request->string('code')->toString());
+
+        if ($code === '' || !$provider->verify($secret, $code)) {
+            return redirect()->route('two-factor.setup')->withErrors([
+                'code' => __('The provided two factor authentication code was invalid.'),
+            ]);
+        }
+
+        $user->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt($secret),
+            'two_factor_recovery_codes' => $this->newRecoveryCodes(),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $request->session()->forget(self::PENDING_SETUP);
+        $request->session()->regenerate();
+        TwoFactorVerification::store($request, $user);
+
+        return redirect()->route('admin.twofactor.index')
+            ->with('status', '2FA is now on. Download your recovery codes and keep them in a safe place.');
+    }
+
+    public function cancelSetup(Request $request)
+    {
+        $cancelled = $request->session()->pull(self::PENDING_SETUP) !== null;
+
+        return redirect()->route('admin.twofactor.index')->with(
+            'status',
+            $cancelled ? '2FA setup cancelled.' : 'There is no unfinished 2FA setup to cancel.'
+        );
+    }
+
+    private function pendingSecret(Request $request, $user): ?string
+    {
+        $pending = $request->session()->get(self::PENDING_SETUP);
+
+        if (!$pending || (string) $pending['user_id'] !== (string) $user->getAuthIdentifier()) {
+            return null;
+        }
+
+        return Fortify::currentEncrypter()->decrypt($pending['secret']);
     }
 
     private function alreadyEnabled()
@@ -184,30 +168,25 @@ class TwoFactorProfileController extends Controller
         return redirect()->route('admin.twofactor.index')->with('status', '2FA is already enabled.');
     }
 
-    public function setupTwoFactorAuthentication(Request $request, TwoFactorAuthenticationProvider $provider)
+    private function newRecoveryCodes(): string
     {
-        $user = backpack_user();
-        $userID = $user->id;
+        $codes = collect(range(1, 8))->map(fn () => str()->random(10))->all();
 
-        if ($user->two_factor_secret) {
-            return $this->alreadyEnabled();
-        }
+        return Fortify::currentEncrypter()->encrypt(json_encode($codes));
+    }
 
-        $user->forceFill([
-            'two_factor_secret' => encrypt($provider->generateSecretKey()),
-            'two_factor_recovery_codes' => encrypt(json_encode(collect(range(1, 8))->map(fn() => str()->random(10))->all())),
-        ])->save();
+    private function getQrCode($user, string $secret): string
+    {
+        $qrCodeUrl = (new Google2FA())->getQRCodeUrl(config('app.name'), $user->email, $secret);
 
-        $this->rememberPendingSetup($request, $user);
+        $renderer = new \BaconQrCode\Renderer\ImageRenderer(
+            new \BaconQrCode\Renderer\RendererStyle\RendererStyle(200),
+            new \BaconQrCode\Renderer\Image\SvgImageBackEnd()
+        );
 
-        $twoFactorSecret = $this->getQrCode($user);
+        $svg = (new \BaconQrCode\Writer($renderer))->writeString($qrCodeUrl);
 
-        $request->session()->put('login.id', $user->getAuthIdentifier());
-        $request->session()->put('login.remember', $request->filled('remember'));
-
-        backpack_auth()->logout();
-
-        return redirect()->route('two-factor.login')
-            ->with(['qr_code' => $twoFactorSecret, 'user_id' => $userID]);
+        // Leave out the XML declaration, which is not valid inside HTML.
+        return substr($svg, strpos($svg, '<svg'));
     }
 }

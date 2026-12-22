@@ -62,13 +62,14 @@ php artisan optimize:clear
 | Route | HTTP Method | Description |
 |-------|------------|-------------|
 | `/admin/two-factor` | GET | 2FA dashboard: view status, enable/disable 2FA |
-| `/admin/setup-two-factor` | GET | Page with a button that starts the 2FA setup |
-| `/admin/setup-two-factor` | POST | Start the 2FA setup and show the QR code |
-| `/admin/two-factor/enable` | POST | Enable 2FA for the logged-in user |
+| `/admin/setup-two-factor` | GET | 2FA setup: a start button, then the QR code and a field for the first code |
+| `/admin/setup-two-factor` | POST | Start the 2FA setup |
+| `/admin/setup-two-factor/confirm` | POST | Turn on 2FA if the code is correct |
+| `/admin/two-factor/enable` | POST | Start the 2FA setup from the settings page |
 | `/admin/two-factor/disable` | POST | Disable 2FA for the logged-in user |
 | `/admin/two-factor/recovery-codes` | POST | Regenerate recovery codes |
 | `/admin/two-factor/recovery-codes-download` | POST | Download recovery codes as a `.txt` file |
-| `/two-factor/cancel` | POST | Cancel a 2FA setup that the same session started and did not finish |
+| `/two-factor/cancel` | POST | Cancel an unfinished 2FA setup |
 | `/admin/two-factor-challenge` | GET | Display Fortify 2FA login challenge form |
 | `/admin/two-factor-challenge` | POST | Submit Fortify 2FA login challenge form |
 | `/two-factor-challenge` | POST | Same as above. The challenge view posts here |
@@ -80,6 +81,14 @@ The package turns off all of Fortify's own routes (`/login`, `/user/two-factor-a
 After five wrong codes, a user cannot try again for up to 15 minutes. An accepted code clears the count. To change this, set `max_attempts` and `lock_minutes` in `config/backpack-2fa.php`. To add a limit of your own, define a `two-factor` rate limiter.
 
 The count is kept in the default cache store. If your app runs on more than one server, use a store that they share, such as Redis.
+
+## Upgrading to 1.5
+
+- 2FA now turns on only when the user enters a correct code on the setup page. Users stay logged in during setup, and one that they leave unfinished changes nothing.
+- If your own middleware sends users to `route('two-factor.setup')`, let `two-factor.setup.store`, `two-factor.setup.confirm` and `twofactor.cancel` through as well.
+- Published views: `twofactor-confirm.blade.php` replaces `twofactor-qr.blade.php`. You can delete your copy of the old one. The QR code is no longer part of `two-factor-challenge.blade.php`.
+- The `user_model` setting is gone. The package uses the model of Backpack's guard.
+- A user who got locked out by an unfinished setup in an older version stays locked out. Once you are sure who they are, clear `two_factor_secret`, `two_factor_recovery_codes` and `two_factor_confirmed_at` for them in the database.
 
 ## Upgrading to 1.4
 

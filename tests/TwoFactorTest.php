@@ -75,11 +75,6 @@ class TwoFactorTest extends TestCase
         return new \DOMXPath($document);
     }
 
-    private static function cancelForm(): string
-    {
-        return '//form[@method="POST" and @action="'.route('twofactor.cancel').'"]//input[@name="_token"]';
-    }
-
     private function currentCode(User $user): string
     {
         return app(Google2FA::class)->getCurrentOtp(decrypt($user->fresh()->two_factor_secret));
@@ -161,6 +156,7 @@ class TwoFactorTest extends TestCase
             '2FA settings' => ['GET', '/admin/two-factor'],
             '2FA setup page' => ['GET', '/admin/setup-two-factor'],
             'set up 2FA' => ['POST', '/admin/setup-two-factor'],
+            'finish 2FA setup' => ['POST', '/admin/setup-two-factor/confirm'],
             'enable 2FA' => ['POST', '/admin/two-factor/enable'],
             'disable 2FA' => ['POST', '/admin/two-factor/disable'],
             'replace recovery codes' => ['POST', '/admin/two-factor/recovery-codes'],
@@ -374,153 +370,9 @@ class TwoFactorTest extends TestCase
         $this->assertTwoFactorUnchanged($user);
     }
 
-    public function test_a_pending_setup_can_be_cancelled_for_its_own_user_only()
-    {
-        $user = $this->user();
-        $other = $this->userWithTwoFactor();
-        $this->logIn($user);
-        $this->post(route('two-factor.setup'))->assertRedirect(route('two-factor.login'));
-        $this->get(route('two-factor.login'))->assertOk()->assertSee('Two-Factor Setup');
-
-        $this->post('/two-factor/cancel', ['param' => $other->id])->assertRedirect();
-
-        $this->assertNull($user->fresh()->two_factor_secret);
-        $this->assertNull($user->fresh()->two_factor_recovery_codes);
-        $this->assertTwoFactorUnchanged($other);
-    }
-
-    public function test_a_finished_setup_cannot_be_cancelled()
-    {
-        $user = $this->user();
-        $this->logIn($user);
-        $this->post(route('two-factor.setup'));
-        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
-
-        $this->post('/two-factor/cancel', ['param' => $user->id]);
-
-        $this->assertNotNull($user->fresh()->two_factor_secret);
-    }
-
-    public function test_a_stale_setup_cannot_cancel_a_later_one()
-    {
-        $user = $this->user();
-        $this->logIn($user);
-        $this->post(route('two-factor.setup'));
-        $user->forceFill(['two_factor_secret' => encrypt('NEWSECRETNEWSECR')])->save();
-
-        $this->post('/two-factor/cancel');
-
-        $this->assertNotNull($user->fresh()->two_factor_secret);
-    }
-
-    public function test_a_stale_setup_cannot_cancel_two_factor_confirmed_in_another_session()
-    {
-        $user = $this->user();
-        $this->logIn($user);
-        $this->post(route('two-factor.setup'));
-        $staleSession = session()->all();
-        $user->refresh();
-
-        $this->flushSession();
-        $this->startChallenge($user);
-        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
-        $this->get('/admin/dashboard')->assertOk();
-        $this->post('/admin/logout');
-
-        $this->withSession($staleSession)->post('/two-factor/cancel');
-
-        $this->assertSame($user->two_factor_secret, $user->fresh()->two_factor_secret);
-    }
-
-    public function test_a_setup_left_by_one_user_cannot_be_cancelled_by_the_next_user_of_the_browser()
-    {
-        $first = $this->user();
-        $this->logIn($first);
-        $this->post(route('two-factor.setup'));
-        $first->refresh();
-        $this->startChallenge($this->userWithTwoFactor());
-
-        $this->post('/two-factor/cancel');
-
-        $this->assertTwoFactorUnchanged($first);
-    }
-
-    public function test_a_new_setup_can_be_cancelled_after_earlier_two_factor_was_disabled()
-    {
-        $user = $this->user();
-        $user->forceFill(['two_factor_confirmed_at' => now()])->save();
-        $this->logIn($user);
-        $this->post(route('two-factor.setup'));
-
-        $this->post('/two-factor/cancel');
-
-        $this->assertNull($user->fresh()->two_factor_secret);
-    }
-
     public function test_cancelling_is_not_possible_with_a_get_request()
     {
         $this->get('/two-factor/cancel')->assertMethodNotAllowed();
-    }
-
-    public function test_cancelling_requires_a_csrf_token()
-    {
-        $user = $this->user();
-        $this->logIn($user);
-        $this->post(route('two-factor.setup'));
-        $user->refresh();
-        // Laravel skips the CSRF check while the environment is "testing".
-        $this->app['env'] = 'local';
-
-        $this->post('/two-factor/cancel')->assertStatus(419);
-
-        $this->assertTwoFactorUnchanged($user);
-    }
-
-    public function test_the_setup_page_shows_the_qr_code_on_small_screens_and_cancels_by_post()
-    {
-        $this->logIn($this->user());
-        $this->post(route('two-factor.setup'));
-
-        $page = $this->xpath($this->get(route('two-factor.login'))->assertOk());
-
-        $card = '//h2[normalize-space()="Two-Factor Setup"]/ancestor::div[contains(@class, "card-body")]';
-        $this->assertCount(1, $page->query($card.'//*[local-name()="svg"]'));
-        $this->assertCount(0, $page->query($card.'/ancestor::*[contains(@class, "d-none")]'));
-        $this->assertCount(1, $page->query(self::cancelForm()));
-    }
-
-    public function test_the_settings_qr_page_cancels_by_post()
-    {
-        $this->logIn($this->user());
-
-        $page = $this->xpath($this->post('/admin/two-factor/enable')->assertOk());
-
-        $this->assertCount(1, $page->query(self::cancelForm()));
-    }
-
-    public function test_enabling_from_the_settings_page_can_be_cancelled()
-    {
-        $user = $this->user();
-        $this->logIn($user);
-        $this->post('/admin/two-factor/enable')->assertOk();
-        $this->assertNotNull($user->fresh()->two_factor_secret);
-
-        $this->post('/two-factor/cancel')->assertRedirect(route('admin.twofactor.index'));
-
-        $this->assertNull($user->fresh()->two_factor_secret);
-        $this->get('/admin/two-factor')->assertOk();
-    }
-
-    public function test_enabling_from_the_settings_page_asks_for_a_code()
-    {
-        $user = $this->user();
-        $this->logIn($user);
-        $this->post('/admin/two-factor/enable')->assertOk();
-
-        $this->get('/admin/two-factor')->assertRedirect(route('two-factor.login'));
-        $this->post('/two-factor-challenge', ['code' => $this->currentCode($user)]);
-
-        $this->get('/admin/two-factor')->assertOk();
     }
 
     public function test_a_session_verified_for_one_user_is_not_verified_for_the_next()

@@ -17,16 +17,17 @@ Route::group([
     'middleware' => $middleware,
 ], function () {
     Route::get('two-factor', [TwoFactorProfileController::class, 'index'])->name('admin.twofactor.index');
-    Route::post('two-factor/enable', [TwoFactorProfileController::class, 'enable'])->name('admin.twofactor.enable');
+    Route::post('two-factor/enable', [TwoFactorProfileController::class, 'startSetup'])->name('admin.twofactor.enable');
     Route::post('two-factor/disable', [TwoFactorProfileController::class, 'disable'])->name('admin.twofactor.disable');
     Route::post('two-factor/recovery-codes', [TwoFactorProfileController::class, 'regenerateRecoveryCodes'])->name('admin.twofactor.recovery');
     Route::post('two-factor/recovery-codes-download', [TwoFactorProfileController::class, 'downloadRecoveryCodes'])->name('admin.twofactor.download');
     Route::get('setup-two-factor', [TwoFactorProfileController::class, 'showSetup'])->name('two-factor.setup');
-    Route::post('setup-two-factor', [TwoFactorProfileController::class, 'setupTwoFactorAuthentication'])->name('two-factor.setup.store');
+    Route::post('setup-two-factor', [TwoFactorProfileController::class, 'startSetup'])->name('two-factor.setup.store');
+    Route::post('setup-two-factor/confirm', [TwoFactorProfileController::class, 'confirmSetup'])->name('two-factor.setup.confirm');
 });
 
-// The cancel action needs the session, to know which setup to cancel.
-Route::post('two-factor/cancel', [TwoFactorProfileController::class, 'cancel2faFlow'])
+// Only drops the unfinished setup from the session.
+Route::post('two-factor/cancel', [TwoFactorProfileController::class, 'cancelSetup'])
     ->middleware(config('backpack.base.web_middleware', 'web'))
     ->name('twofactor.cancel');
 

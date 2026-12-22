@@ -9,8 +9,9 @@ class BackpackTwoFactorChallengeViewResponse implements TwoFactorChallengeViewRe
     public function toResponse($request)
     {
         return response()->view('backpack-2fa::auth.two-factor-challenge', [
-            'qrCode' => session('qr_code') ?? null,
-            'user_id' => session('user_id') ?? null,
+            // Views published before 1.5 still read these.
+            'qrCode' => null,
+            'user_id' => null,
         ]);
     }
 }
