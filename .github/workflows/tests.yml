@@ -42,7 +42,7 @@ jobs:
           - { php: '8.2', laravel: '12', backpack: '7', versions: lowest }
           - { php: '8.3', laravel: '13', backpack: '7', versions: lowest }
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
