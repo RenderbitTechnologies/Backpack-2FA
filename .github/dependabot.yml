@@ -1,0 +1,32 @@
+version: 2
+
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    # Apps install this package on older versions too, so add new major
+    # versions to the ranges in composer.json and keep the old ones.
+    versioning-strategy: widen
+    # Wait a week, in case a new release is broken or harmful. Security
+    # updates do not wait.
+    cooldown:
+      default-days: 7
+    # One pull request for the small updates, and one for each major update.
+    groups:
+      composer-minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
