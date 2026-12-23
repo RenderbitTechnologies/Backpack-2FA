@@ -22,10 +22,8 @@ class CurrentPassword
         $attempts = RateLimiter::hit($key, config('backpack-2fa.lock_minutes') * 60);
 
         if ($attempts > config('backpack-2fa.max_attempts')) {
-            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
-
             throw ValidationException::withMessages([
-                $field => "Too many attempts. Please try again in {$minutes} ".str('minute')->plural($minutes).'.',
+                $field => Text::lockedFor($key),
             ])->status(429);
         }
 

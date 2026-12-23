@@ -1,0 +1,11 @@
+{
+    "Two-Factor Authentication": "json title",
+    "Authenticator Code": "json code",
+    "Recovery Code": "json recovery",
+    "Verify": "json verify",
+    "Back to Login": "json back",
+    "Enter an authentication code or a recovery code.": "json blank",
+    "Two factor authentication required.": "json required",
+    "The provided two factor authentication code was invalid.": "json wrong code",
+    "The provided two factor recovery code was invalid.": "json wrong recovery code"
+}

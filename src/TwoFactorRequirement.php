@@ -41,7 +41,7 @@ class TwoFactorRequirement
         $url = route('two-factor.setup');
 
         return $request->expectsJson()
-            ? response()->json(['message' => 'Your account must use 2FA. Set it up to continue.', 'setup_url' => $url], 403)
+            ? response()->json(['message' => Text::get('setup.required'), 'setup_url' => $url], 403)
             : redirect($url);
     }
 }

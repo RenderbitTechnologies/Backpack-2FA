@@ -33,6 +33,7 @@ class Backpack2FAServiceProvider extends ServiceProvider
 
         $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'backpack-2fa');
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'backpack-2fa');
 
         $this->publishes([
             __DIR__.'/../config/backpack-2fa.php' => config_path('backpack-2fa.php'),
@@ -41,6 +42,10 @@ class Backpack2FAServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../resources/views' => resource_path('views/vendor/backpack-2fa'),
         ], 'views');
+
+        $this->publishes([
+            __DIR__.'/../resources/lang' => $this->app->langPath('vendor/backpack-2fa'),
+        ], 'lang');
 
 //        Fortify::twoFactorLoginResponseUsing(TwoFactorLoginResponse::class);
         // 2FA Login Response
