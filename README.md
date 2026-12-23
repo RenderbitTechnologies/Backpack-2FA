@@ -16,9 +16,11 @@ This package enables secure two-factor authentication for Laravel Backpack admin
 
 - Enable/disable 2FA for Backpack admin users
 - Generate QR codes for Google Authenticator
-- Regenerate/download recovery codes
+- Regenerate/download recovery codes, after a password check
+- Require 2FA for all admins, or for some of them
+- Show the text in your language
 - Customizable views for 2FA challenge
-- Works with Backpack v6+ and Laravel 10+
+- Works with Backpack 6 on Laravel 10 to 12, and Backpack 7 on Laravel 12 and 13
 - Full package-based implementation (no app-level Fortify modifications required)
 - Optional middleware `twofactor` to protect routes
 
@@ -29,6 +31,9 @@ This package enables secure two-factor authentication for Laravel Backpack admin
 ```bash
 composer require renderbit/backpack-2fa
 ```
+
+The package needs PHP 8.2 and Backpack 6.8.14 or 7.0.38, or later versions of them. Laravel 13 needs PHP 8.3.
+
 2. Publish configuration and views (optional):
 
 ```bash
@@ -117,21 +122,116 @@ If your admins are in a table such as `admins`, with a model such as `App\Models
 | `/admin/setup-two-factor` | POST | Start the 2FA setup |
 | `/admin/setup-two-factor/confirm` | POST | Turn on 2FA if the code is correct |
 | `/admin/two-factor/enable` | POST | Start the 2FA setup from the settings page |
-| `/admin/two-factor/disable` | POST | Disable 2FA for the logged-in user |
-| `/admin/two-factor/recovery-codes` | POST | Regenerate recovery codes |
-| `/admin/two-factor/recovery-codes-download` | POST | Download recovery codes as a `.txt` file |
-| `/two-factor/cancel` | POST | Cancel an unfinished 2FA setup |
+| `/admin/two-factor/disable` | POST | Disable 2FA. Needs `current_password` |
+| `/admin/two-factor/recovery-codes` | POST | Regenerate recovery codes. Needs `current_password` |
+| `/admin/two-factor/recovery-codes-download` | POST | Download recovery codes as a `.txt` file. Needs `current_password` |
+| `/admin/two-factor/cancel` | POST | Cancel an unfinished 2FA setup |
 | `/admin/two-factor-challenge` | GET | Display Fortify 2FA login challenge form |
 | `/admin/two-factor-challenge` | POST | Submit Fortify 2FA login challenge form |
-| `/two-factor-challenge` | POST | Same as above. The challenge view posts here |
+| `/two-factor/cancel` | POST | Old path, for views published before 2.0. A later release will remove it |
+| `/two-factor-challenge` | POST | Old path, for views published before 2.0. A later release will remove it |
 
 All `/admin` routes use the guard set in `backpack.base.guard` and Backpack admin middleware automatically.
 
 The package turns off all of Fortify's own routes (`/login`, `/user/two-factor-authentication` and so on), because they accept a session that has only passed the password check. If your app used one of them, define it in your app behind the `twofactor` middleware.
 
-After five wrong codes, a user cannot try again for up to 15 minutes. An accepted code clears the count. To change this, set `max_attempts` and `lock_minutes` in `config/backpack-2fa.php`. To add a limit of your own, define a `two-factor` rate limiter.
+After five wrong codes, a user cannot try again for up to 15 minutes. An accepted code clears the count. Wrong passwords on the 2FA settings page and on Backpack's account page have a count of their own, with the same limit. To change the limit, set `max_attempts` and `lock_minutes` in `config/backpack-2fa.php`. To add a limit of your own, define a `two-factor` rate limiter.
 
-The count is kept in the default cache store. If your app runs on more than one server, use a store that they share, such as Redis.
+The counts are kept in the default cache store. If your app runs on more than one server, use a store that they share, such as Redis.
+
+When a request expects JSON, the `twofactor` middleware and the login challenge answer with a status code, not a redirect:
+
+| Status | Meaning |
+|--------|---------|
+| 401 | The user is not logged in |
+| 423 | The user must enter a code. The JSON has the `challenge_url` |
+| 403 | The user must set up 2FA. The JSON has the `setup_url` |
+| 422 | The code is wrong or missing |
+| 429 | Too many wrong codes |
+| 204 | The code is correct |
+
+The 2FA pages are not a JSON API. The setup routes always redirect, also after a wrong code. The three routes that need `current_password` answer 422 for a wrong password and 429 for too many. After they succeed, the download returns the file and the other two redirect.
+
+## Requiring 2FA
+
+By default, each user decides whether to use 2FA. To require it for everyone, publish the config and set this in `config/backpack-2fa.php`:
+
+```php
+'required' => true,
+```
+
+To require it for some users, give the name of a class with an `__invoke` method:
+
+```php
+'required' => \App\Support\RequiresTwoFactor::class,
+```
+
+```php
+namespace App\Support;
+
+class RequiresTwoFactor
+{
+    public function __invoke($user): bool
+    {
+        return $user->is_admin; // your own rule
+    }
+}
+```
+
+- Users who must use 2FA but have not set it up go to the setup page. They can open only the setup, the 2FA settings and the logout.
+- This covers Backpack's `admin` middleware group and routes with the `twofactor` middleware.
+- If you have your own logout route in the `admin` group, name it `backpack.auth.logout`, or these users cannot reach it.
+- If you cache the config, run `php artisan config:cache` after you change the setting.
+
+## Translations
+
+The package comes in English. To add a language, publish the language file:
+
+```bash
+php artisan vendor:publish --provider="Renderbit\Backpack2fa\Backpack2FAServiceProvider" --tag=lang
+```
+
+Copy `lang/vendor/backpack-2fa/en/messages.php` to a folder for your language, such as `lang/vendor/backpack-2fa/de/messages.php`, and translate it. Text that you leave out shows in English.
+
+The folder name must match the app's locale. An app set to `de_AT` does not read the `de` folder.
+
+## Upgrading to 2.0
+
+### Before you upgrade
+
+- **Backpack:** you need 6.8.14 or 7.0.38, or later. Older versions let a logged-in user change their email without a password.
+- **`pragmarx/google2fa-qrcode`:** the package no longer installs it. If your app uses it, add it to your own `composer.json`.
+
+### Published views
+
+If you published the views, publish them again with `--force`, then put your own changes back. If you keep your copies:
+
+- **`twofactor.blade.php` must change.** Add a `current_password` field to the forms that disable 2FA, download codes and regenerate codes. Without it, users can do none of the three. Also show `session('error')` and the `current_password` error.
+- **`two-factor-challenge.blade.php`** should post to `route('two-factor.store')` and link to `backpack_url('logout')`. Until then it uses the old path, which a later release will remove.
+- **`twofactor-setup.blade.php` and `twofactor-confirm.blade.php`** still work, but do not show the setup key, the link for phones, or the notice that the user must use 2FA.
+- Text in your copies stays as it is. To use the language files, replace it with calls such as `\Renderbit\Backpack2fa\Text::get('setup.title')`.
+
+### Your own code
+
+- **Password:** requests to `admin.twofactor.disable`, `admin.twofactor.recovery` and `admin.twofactor.download` must send `current_password`. Users without a password, such as those who log in only through another service, cannot use them.
+- **JSON and AJAX:** the `twofactor` middleware and the login challenge now answer with the status codes in [Routes](#routes). Before, they sent redirects. The setup routes still redirect.
+- **Guests:** the `twofactor` middleware now throws Laravel's `AuthenticationException` for a guest. If your app handles that exception itself, it now handles these requests too.
+- **Routes:** `route('twofactor.cancel')` now gives `/admin/two-factor/cancel`. If your app or firewall allows it by path, add the new path. Use `route('two-factor.store')` in place of `route('two-factor.login.store')`, which gives the old path.
+- **Events:** the package now fires Fortify's `TwoFactorAuthenticationEnabled`, `TwoFactorAuthenticationConfirmed`, `TwoFactorAuthenticationDisabled` and `RecoveryCodesGenerated`. Any listeners that you have for them will now run.
+
+### Fortify settings
+
+- The package no longer ships a `config/fortify.php`. If you published it, keep it: it still works.
+- Fortify now uses the 2FA options in your own `config/fortify.php`, such as `window`. Before, the package replaced them.
+- If your app has no `config/fortify.php`, Fortify's `confirm` option is now off. `hasEnabledTwoFactorAuthentication()` then returns true for every user with a 2FA secret, even one who never entered a code. If your code relies on it, publish Fortify's own config, which turns `confirm` on.
+
+### What users will notice
+
+- They must enter their password to disable 2FA, or to download or regenerate recovery codes.
+- Five wrong passwords there or on Backpack's account page lock those forms for up to 15 minutes.
+- "Remember me" now works for users with 2FA.
+- After the code, they go to the page they asked for, not always to the dashboard.
+- New recovery codes are longer. Old ones still work.
 
 ## Upgrading to 1.5
 
