@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in the package does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Found a security hole, such as a way past the 2FA check?** Do not describe it here, because this page is public. Open an issue that only asks for a private way to reach us.
+
+        Leave passwords, 2FA secrets, QR codes, recovery codes and session cookies out of your report, including from logs and screenshots.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from a new app if you can. Say if the user already had 2FA on.
+      placeholder: |
+        1. Log in as an admin without 2FA
+        2. Open /admin/two-factor
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Run `php -v` and `composer show` to find these.
+      value: |
+        - renderbit/backpack-2fa:
+        - backpack/crud:
+        - Backpack theme and its version:
+        - laravel/framework:
+        - laravel/fortify:
+        - PHP:
+    validations:
+      required: true
+  - type: checkboxes
+    id: setup
+    attributes:
+      label: Your setup
+      description: Tick all that apply.
+      options:
+        - label: I published the package's views
+        - label: I published `config/backpack-2fa.php` and changed it
+        - label: My app has its own `config/fortify.php`
+        - label: My admins use their own table, model or guard
+        - label: It worked before I upgraded this package
+  - type: textarea
+    id: setup-details
+    attributes:
+      label: Setup details
+      description: For each box you ticked, show the settings or changes that matter, or the version you upgraded from.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error or log
+      description: Paste the error and stack trace from `storage/logs/laravel.log`, without secrets.
+      render: text
