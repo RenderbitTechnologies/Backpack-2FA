@@ -139,16 +139,18 @@ After five wrong codes, a user cannot try again for up to 15 minutes. An accepte
 
 The counts are kept in the default cache store. If your app runs on more than one server, use a store that they share, such as Redis.
 
-When a request expects JSON, the package answers with a status code, not a redirect:
+When a request expects JSON, the `twofactor` middleware and the login challenge answer with a status code, not a redirect:
 
 | Status | Meaning |
 |--------|---------|
 | 401 | The user is not logged in |
 | 423 | The user must enter a code. The JSON has the `challenge_url` |
 | 403 | The user must set up 2FA. The JSON has the `setup_url` |
-| 422 | The code or password is wrong or missing |
-| 429 | Too many wrong codes or passwords |
+| 422 | The code is wrong or missing |
+| 429 | Too many wrong codes |
 | 204 | The code is correct |
+
+The 2FA pages are not a JSON API. The setup routes always redirect, also after a wrong code. The three routes that need `current_password` answer 422 for a wrong password and 429 for too many. After they succeed, the download returns the file and the other two redirect.
 
 ## Requiring 2FA
 
@@ -212,7 +214,7 @@ If you published the views, publish them again with `--force`, then put your own
 ### Your own code
 
 - **Password:** requests to `admin.twofactor.disable`, `admin.twofactor.recovery` and `admin.twofactor.download` must send `current_password`. Users without a password, such as those who log in only through another service, cannot use them.
-- **JSON and AJAX:** the package now answers with the status codes in [Routes](#routes). Before, it sent redirects.
+- **JSON and AJAX:** the `twofactor` middleware and the login challenge now answer with the status codes in [Routes](#routes). Before, they sent redirects. The setup routes still redirect.
 - **Guests:** the `twofactor` middleware now throws Laravel's `AuthenticationException` for a guest. If your app handles that exception itself, it now handles these requests too.
 - **Routes:** `route('twofactor.cancel')` now gives `/admin/two-factor/cancel`. If your app or firewall allows it by path, add the new path. Use `route('two-factor.store')` in place of `route('two-factor.login.store')`, which gives the old path.
 - **Events:** the package now fires Fortify's `TwoFactorAuthenticationEnabled`, `TwoFactorAuthenticationConfirmed`, `TwoFactorAuthenticationDisabled` and `RecoveryCodesGenerated`. Any listeners that you have for them will now run.
