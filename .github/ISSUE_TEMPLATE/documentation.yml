@@ -1,0 +1,16 @@
+name: Documentation
+description: Something in the README is wrong, missing or unclear
+labels: [documentation]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Which part of the README is it, and what is wrong with it? Link to the section if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested fix
+      description: What should it say?
