@@ -1,4 +1,4 @@
-<!-- Fixing a security hole that is not public yet? Do not open a pull request. Open an issue that only asks for a private way to reach us. -->
+<!-- Fixing a security hole that is not public yet? Do not open a pull request. Report it privately: https://github.com/RenderbitTechnologies/Backpack-2FA/security/advisories/new -->
 
 ## Summary
 

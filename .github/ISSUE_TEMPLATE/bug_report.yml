@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Found a security hole, such as a way past the 2FA check?** Do not describe it here, because this page is public. Open an issue that only asks for a private way to reach us.
+        **Found a security hole, such as a way past the 2FA check?** Do not describe it here, because this page is public. [Report it privately](https://github.com/RenderbitTechnologies/Backpack-2FA/security/advisories/new) instead.
 
         Leave passwords, 2FA secrets, QR codes, recovery codes and session cookies out of your report, including from logs and screenshots.
   - type: textarea
